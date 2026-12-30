@@ -2727,6 +2727,12 @@ fn eligible_cached_pixel_shader_validates_and_builds_a_graphics_pipeline() {
     let mut validator = Validator::load(Validator::default_path().as_deref()).unwrap();
     let data = std::fs::read(std::env::var_os("JAXE_TEST_SHADER_CACHE").unwrap()).unwrap();
     let mut records = data.strip_prefix(b"VICPSHD1").unwrap();
+    let mut matched = std::collections::BTreeSet::new();
+    let goal = std::env::var("JAXE_TEST_FEEDBACK_COUNT").ok().and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1).clamp(1, 8);
+    if goal > 1 {
+        assert!(requested(), "multi-program run requires active feedback");
+    }
     while let Some((size, rest)) = records.split_first_chunk::<4>() {
         let (input, next) = rest.split_at(u32::from_le_bytes(*size) as usize);
         records = next;
@@ -2749,8 +2755,9 @@ fn eligible_cached_pixel_shader_validates_and_builds_a_graphics_pipeline() {
         }
         validator.validate(&mut counted.dxil).unwrap();
         adapter.pipeline(&stub_vs(&counted).unwrap(), &counted).unwrap();
+        matched.insert(hash.to_owned());
         println!("eligible pixel shader {hash}");
-        return;
+        if matched.len() == goal { return; }
     }
     panic!("no eligible pixel shader");
 }

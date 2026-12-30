@@ -373,7 +373,16 @@ pub(crate) fn direct_pruning() -> bool {
 pub(crate) fn prune(hash: &str, empty: bool, unbound: impl FnOnce() -> bool) -> Option<Prune> {
     let enabled = pruning_enabled();
     let why = if enabled && direct_pruning() {
-        extended(hash, empty, unbound)?
+        // A live resolve can clear history even with RT off. Only extend
+        // coverage to verified zero dimensions or a zero indirect maximum.
+        static RESOLVES: OnceLock<bool> = OnceLock::new();
+        if empty && crate::perf_flags::trial(&RESOLVES, "JAXE_PRUNE_EMPTY_RESOLVES")
+            && pass(hash).is_some()
+        {
+            Prune::Empty
+        } else {
+            extended(hash, empty, unbound)?
+        }
     } else {
         redundant(hash, empty, enabled, unbound)?
     };
@@ -397,6 +406,12 @@ fn automatic_pruning_requires_rt_off_and_respects_rollback() {
             (expected == "1").then_some(Prune::Empty)
         );
         assert_eq!(prune(known, false, || false), None);
+        let extra = std::env::var("JAXE_PRUNE_EMPTY_RESOLVES").as_deref() == Ok("1");
+        for hash in ["0ea6fac38d096770", "559d9f0184e15fe3"] {
+            assert_eq!(prune(hash, true, || unreachable!()),
+                       (expected == "1" && extra).then_some(Prune::Empty));
+            assert_eq!(prune(hash, false, || false), None);
+        }
         assert_eq!(prune("unrelated", true, || unreachable!()), None);
         return;
     }
@@ -404,8 +419,11 @@ fn automatic_pruning_requires_rt_off_and_respects_rollback() {
         "JAXE_GPU_WORK_REDUCTION", "JAXE_NO_RT_PRUNE",
         "JAXE_EMPTY_GATHER", "JAXE_PRUNE_LIGHTING",
     ];
-    for disabled in [None, Some("JAXE_RT")].into_iter().chain(overrides.map(Some)) {
+    for (i, disabled) in [None, None, Some("JAXE_RT")].into_iter()
+        .chain(overrides.map(Some)).enumerate()
+    {
         let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.env("JAXE_PRUNE_EMPTY_RESOLVES", if i == 0 { "0" } else { "1" });
         cmd.arg(TEST).env(CHILD, if disabled.is_none() { "1" } else { "0" })
             .env("JAXE_RT", "off");
         for key in overrides {
