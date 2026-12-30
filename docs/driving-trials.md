@@ -1,6 +1,8 @@
 # Driving and rendering trials
 
-Leave both switches unset for normal play. In the launcher's Extra switches, try `JAXE_DRIVING_TRIALS=detail,reads` for texture requests and delivery. Restart after changing the selection. Names are lowercase. Use one name at a time for comparisons. `all` selects the nine engine changes below. Unknown names have no effect.
+**All ten features are on by default.** Each engine feature still checks its prerequisites. Leave both switches unset for normal play. In Extra switches, use `JAXE_DRIVING_TRIALS=0` to disable the nine engine changes or `JAXE_GPU_RECOVERY=0` to disable the recovery prompt. Restart after changing either setting.
+
+For an isolated comparison, `JAXE_DRIVING_TRIALS=detail,reads` selects only the two texture features. Use lowercase names. Unknown names have no effect. Clear the override or use `all` to restore all nine.
 
 | Name | What changes | What to check |
 |---|---|---|
@@ -18,9 +20,9 @@ Leave both switches unset for normal play. In the launcher's Extra switches, try
 
 ## After a GPU hang
 
-Set `JAXE_GPU_RECOVERY=1` separately in Extra switches. When a normal single-player Play session exits with an error and the host records a GPU hang, the next matching launch within 24 hours can offer 30 FPS with frame generation and the driving trials off. This uses the existing temporary recovery profile. It leaves the original settings and diagnostic log in place. Declining consumes the offer too. Changed profiles, explicit frame rate or generation switches, successful exits, and recovery sessions are excluded.
+When a normal single-player Play session exits with an error and the host records a GPU hang, the next matching launch within 24 hours can offer 30 FPS with frame generation and the driving trials off. This uses the existing temporary recovery profile. It leaves the original settings and diagnostic log in place. Declining consumes the offer too. Changed profiles, explicit frame rate or generation switches, successful exits, and recovery sessions are excluded.
 
-This only affects the next start. It cannot restore unsaved progress. Clear either switch and restart to disable the corresponding experiment.
+This only affects the next start. It cannot restore unsaved progress. To disable both groups and restart with the previous behavior, set `JAXE_DRIVING_TRIALS=0;JAXE_GPU_RECOVERY=0` in Extra switches.
 
 ## Checking the shaders
 

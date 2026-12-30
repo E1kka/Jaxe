@@ -561,8 +561,10 @@ try {
     'PASS Play recovery stays isolated across failure, build and profile changes'
     $savedExtra = $s.Extra
     $savedFG = $s.FrameGen
-    $s.Extra += ';JAXE_GPU_RECOVERY=1;JAXE_DRIVING_TRIALS=detail,trees'
-    $xt.Text = $s.Extra
+    $s.Extra += ';JAXE_GPU_RECOVERY=0'
+    $disabled = Get-PlayRecovery $s $hw $hash
+    if (!$disabled -or $disabled.GpuRetry) { throw 'GPU recovery opt-out ignored' }
+    $xt.Text = $s.Extra = $savedExtra
     $choices.FrameGen = @('Off','FSR 2x')
     $s.FrameGen = 'FSR 2x'
     $gpu = Start-Game $s $hw
@@ -573,13 +575,13 @@ try {
     $badLog = [IO.File]::ReadAllText($gpu.JaxeRunLog)
     $safe = Start-Game $s $hw
     if (!$safe.JaxeRecovery.Retry -or $safe.JaxeRecovery.Retry.FrameGen -ne 'Off' -or
-        $env:JAXE_RECOVERY_SESSION -ne '1' -or $env:JAXE_DRIVING_TRIALS -or
+        $env:JAXE_RECOVERY_SESSION -ne '1' -or $env:JAXE_DRIVING_TRIALS -ne '0' -or
         $env:JAXE_FRAME_GENERATION -or $env:JAXE_XESS_FG -or 'game: frame_rate = 30' -notin $runs[-1] -or
         $s.FrameRate -ne '60' -or $s.FrameGen -ne 'FSR 2x' -or
         [IO.File]::ReadAllText($gpu.JaxeRunLog) -cne $badLog) { throw 'Hang retry failed to isolate the session' }
     Complete-PlayRecovery $safe.JaxeRecovery $badLog 1
     $normal = Start-Game $s $hw
-    if ($normal.JaxeRecovery.Retry -or $env:JAXE_DRIVING_TRIALS -ne 'detail,trees' -or
+    if ($normal.JaxeRecovery.Retry -or $env:JAXE_DRIVING_TRIALS -or
         'game: frame_rate = 60' -notin $runs[-1]) { throw 'GPU recovery loop' }
     $plan = $normal.JaxeRecovery
     foreach ($case in @(@($badLog,0),@(($badLog -replace '887A0006','887A0005'),1),@('GPU hung (0x887A0006)',1))) {

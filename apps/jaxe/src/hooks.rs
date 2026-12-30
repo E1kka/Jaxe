@@ -3180,8 +3180,8 @@ fn settings_fixture(name: &str, pro_detail: bool, test: impl FnOnce(&std::path::
                 cmd.env_remove(k);
             }
         }
-        if name == "hooks::travel_tree_settings_preserve_explicit_picks" && pro_detail {
-            cmd.env("JAXE_DRIVING_TRIALS", "trees");
+        if name == "hooks::travel_tree_settings_preserve_explicit_picks" && !pro_detail {
+            cmd.env("JAXE_DRIVING_TRIALS", "0");
         }
         let output = cmd
             .args(["--exact", name])
@@ -3233,6 +3233,9 @@ fn pro_detail_uses_the_actual_preset_and_keeps_f10_choices() {
                         let mut expected = block;
                         // The normal fog grid also sets the title's unclamped flag.
                         expected[0x5e8] = 1;
+                        // Normal settings raise the tree and its distant stand-in together.
+                        expected[0x5c8] = 2;
+                        expected[0x5d0] = 2;
                         if trial {
                             expected[0x57c] = 3;
                             expected[0x580] = 3;
@@ -3320,8 +3323,8 @@ fn world_init_restores_only_the_applied_object_distance() {
                 ("0.75", 0.75f32),
                 ("1.5", 1.5),
                 ("1", 1.0),
-                ("default", 1.0),
-                ("bad", 1.0),
+                ("default", 1.5),
+                ("bad", 1.5),
             ] {
                 let text = format!("[untested]\nlod_scale = {pick}\ngrass_lod = 0.5\n");
                 std::fs::write(file, &text).unwrap();

@@ -1,6 +1,6 @@
 # Graphics performance experiments
 
-See [Driving and rendering trials](driving-trials.md) for optional texture, lighting, scheduling and GPU recovery settings.
+See [Driving and rendering trials](driving-trials.md) for the default texture, lighting, scheduling and GPU recovery settings and how to switch them off.
 
 Play enables `JAXE_FED_HEAP_HIGH`, `JAXE_GROUP_BARRIER_LISTS` and `JAXE_RECENT_PIPELINES` by default. The other two switches in the table remain off. Set an individual switch to `0` and restart to disable it. The group setting in [streaming and submission experiments](stream-work.md) remains independent. A gameplay benefit has yet to be verified.
 

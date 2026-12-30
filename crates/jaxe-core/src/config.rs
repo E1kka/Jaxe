@@ -192,9 +192,9 @@ fn streaming_defaults_on_and_individual_choices_override_the_group() {
     assert!(!stream_choice(Some("invalid".as_ref()), on));
 }
 
-/// Independent, opt-in travel experiments. Keep the selection fixed across
+/// Travel settings default on. Keep the selection fixed across
 /// prewarming and play. Unknown names never enable a feature.
-#[derive(Default, Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Driving {
     pub detail: bool,
     pub barriers: bool,
@@ -208,8 +208,11 @@ pub struct Driving {
 }
 
 impl Driving {
-    fn parse(value: &str) -> Self {
-        let has = |name| value.split(',').map(str::trim).any(|s| s == name || s == "all");
+    fn parse(value: Option<&str>) -> Self {
+        let value = value.unwrap_or("all").trim();
+        let has = |name| {
+            matches!(value, "1" | "all" | "auto") || value.split(',').any(|s| s.trim() == name)
+        };
         Self {
             detail: has("detail"),
             barriers: has("barriers"),
@@ -226,15 +229,21 @@ impl Driving {
 
 pub fn driving() -> &'static Driving {
     static OPTIONS: std::sync::OnceLock<Driving> = std::sync::OnceLock::new();
-    OPTIONS.get_or_init(|| Driving::parse(&std::env::var("JAXE_DRIVING_TRIALS").unwrap_or_default()))
+    OPTIONS.get_or_init(|| Driving::parse(std::env::var("JAXE_DRIVING_TRIALS").ok().as_deref()))
 }
 
 #[test]
 fn driving_trials_require_whole_names() {
-    for s in ["", "0", "small", "details"] {
-        assert!(!Driving::parse(s).detail);
+    let names = "detail,barriers,blas,history,reads,radeon,trees,predict,memory";
+    let all = Driving::parse(Some(names));
+    for setting in [None, Some("1"), Some("all"), Some("auto")] {
+        assert_eq!(Driving::parse(setting), all);
     }
-    let trial = Driving::parse("detail, reads");
+    for s in ["", "0", "small", "details"] {
+        let off = Driving::parse(Some(s));
+        assert!(!off.detail && !off.barriers && !off.blas && !off.history && !off.reads);
+        assert!(!off.radeon && !off.trees && !off.predict && !off.memory);
+    }
+    let trial = Driving::parse(Some("detail, reads"));
     assert!(trial.detail && trial.reads && !trial.trees);
-    assert!(Driving::parse("all").trees);
 }
