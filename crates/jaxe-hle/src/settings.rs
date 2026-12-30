@@ -1243,18 +1243,13 @@ pub unsafe fn applying(block: *mut u8) {
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
-        // Raise the tree and its distant stand-in together, and extend
-        // normal object coverage one menu step. Preserve explicit picks.
-        let travel = if jaxe_core::config::driving().trees {
-            match o.def.key {
-                "tree_quality" | "imposter_quality" if was == 0.0 || was == 1.0 => Some(2.0),
-                "lod_scale" if was == 1.0 || was == 1.5 => Some(1.5),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        let fallback = travel.or_else(|| pro_detail.then(|| pro_detail_default(o.def)).flatten());
+        // Keep tree and impostor quality paired without extending object distance.
+        let tree_quality = (matches!(o.def.key, "tree_quality" | "imposter_quality")
+            && (was == 0.0 || was == 1.0)
+            && jaxe_core::config::driving().trees)
+            .then_some(2.0);
+        let fallback =
+            tree_quality.or_else(|| pro_detail.then(|| pro_detail_default(o.def)).flatten());
         match o.written().or(fallback) {
             None => o.title = Some(was),
             Some(v) => {
