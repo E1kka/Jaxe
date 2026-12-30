@@ -581,7 +581,7 @@ $Defaults = [ordered]@{
     FastSimulation = 'Work batches'
     CameraFov = 'Default'
     UploadMode = 'Auto'; DirectObjects = 'Auto'; DirectPieces = 'On'; UploadReserve = 'Off'
-    LensEffects = 'Native'; StarburstStrength = '100%'; GhostStrength = '100%'
+    LensEffects = 'Focused'; LensDefaults = 'Focused'; StarburstStrength = '100%'; GhostStrength = '100%'
     LensBloom = 'Native'; LensPrecision = 'Default'; LensExposure = 'Default'
     ShadowDistance = 'Auto'; ShadowCascades = 'Auto'
     GameDir = ''; GraphicsDriver = 'DX12 (Default)'; ProfileRules = 'Classic'; Profile = 'Auto'; GenericProfile = 'Off'; LegacyGpu = 'Auto'
@@ -670,10 +670,22 @@ function Load-Settings {
     if (Test-Path -LiteralPath $script:Ini) {
         # Existing Profile and Monitor picks must keep their original meaning.
         $s.ProfileRules = 'Classic'
+        $s.LensDefaults = ''
         Get-Content -LiteralPath $script:Ini | Where-Object { $_ -match '^(\w+)=(.*)$' } | ForEach-Object {
             if ($s.Contains($Matches[1])) { $s[$Matches[1]] = $Matches[2] }
         }
         if ($s.ProfileRules -ne 'Updated') { $s.ProfileRules = 'Classic' }
+        # The old launcher saved Native even when the player never opened
+        # this setting. Migrate the untouched bundle once. After the first
+        # save a deliberate return to Native must survive every restart.
+        if (!$s.LensDefaults -and $s.LensEffects -eq 'Native' -and
+            $s.StarburstStrength -eq '100%' -and $s.GhostStrength -eq '100%' -and
+            $s.LensBloom -eq 'Native' -and $s.LensPrecision -eq 'Default' -and
+            $s.LensExposure -eq 'Default' -and
+            $s.Extra -notmatch '(?i)(^|;)\s*JAXE_(FOCUSED_FLARES|STARBURST|LENS_GHOSTS|SOFT_BLOOM|MASKED_GLARE|UNMASKED_GLARE|GLARE_PRECISION|BLOOM_PRECISION|EXPOSURE_WAIT|UPSCALER_AUTO_EXPOSURE)=') {
+            $s.LensEffects = 'Focused'
+        }
+        $s.LensDefaults = $Defaults.LensDefaults
     }
     if ($s.Contains('Language')) { $s['Language'] = ([string]$s['Language'] -replace '\s*\([^)]+\)$', '') }
     # Earlier local builds used On for a manually selected subset. Keep it,
@@ -1505,10 +1517,12 @@ function Get-LensEffectsIssue($hw, $s) {
     }
 }
 
-# Launch and precompile use the same settings. Native leaves all overrides absent.
+# Launch and precompile must agree, including explicit opt-outs from Focused.
 # Keep the independent F10 multiplier and last custom values when switching presets.
 function Set-LensEffects($hw, $s, $envMap) {
-    if ($s.Contains('_Bench') -or $s.LensEffects -notin 'Soft','Custom') { return }
+    if ($s.Contains('_Bench')) { return }
+    $envMap.JAXE_FOCUSED_FLARES = if ($s.LensEffects -eq 'Focused') { '1' } else { '0' }
+    if ($s.LensEffects -notin 'Soft','Custom') { return }
     if (Get-LensEffectsIssue $hw $s) { return }
     if ($s.LensEffects -eq 'Soft') {
         $envMap.JAXE_STARBURST = '65'
@@ -2331,7 +2345,7 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
             $e.JAXE_CARD_BUDGET_MB = 10240
         }
     }
-    if ($s.LensEffects -in 'Soft','Custom') { Set-LensEffects $hw $s $e }
+    if (!$oldEngine -and $s.LensEffects -in 'Native','Soft','Custom','Focused') { Set-LensEffects $hw $s $e }
     # The RX 6000 shader set owns its variants: the lighting fix must not replace them.
     if ($e.JAXE_SHADER_REPLACE -and !$extra.ContainsKey('JAXE_SHADER_REPLACE')) { $extra.JAXE_SHADER_REPLACE = $e.JAXE_SHADER_REPLACE }
     # Resolve each launch afresh, including preview and shader preparation.
@@ -8724,7 +8738,7 @@ $help = @{
     MemoryManagement = 'Auto uses the active discrete GPU''s capacity and Windows memory budget to release idle resources and adjust texture detail under pressure. Off disables this profile. Applies on next launch.'
     StreamBudget   = "Auto follows memory management. An explicit size fixes the streaming pool. Game's own keeps the original pool size."
     Mods           = "On: every .dll and .asi mod in the mods folder (Tools > Open Mods Folder) loads when the game starts, so mods can be shared without a build of their own. Off: none load (to test whether a mod causes a problem).`nWith the story quicksave mod, F5 saves and F6 loads the active slot. Release both keys for 1 second after returning to gameplay. Binding VISE to either key disables both shortcuts."
-    LensEffects = "Choose Soft for gentler glare or Custom to tune it. Native restores the original streaks, ghosts and bloom. Lens flare intensity stays independent. Changes apply the next time you start the game."
+    LensEffects = "Focused fades streaks away from the center and removes colored ghosts. Choose Soft for gentler glare or Custom to tune it. Native restores the original streaks, ghosts and bloom. Lens flare intensity stays independent. Changes apply the next time you start the game."
     StarburstStrength = "Controls the streaks around bright lights. Each glare pass uses this strength. 0% removes streaks, 100% keeps the original."
     GhostStrength = "Controls the faint reflections across the lens. 0% removes ghosts and 100% keeps the original."
     LensBloom = "Soft reduces light halos to 65% and softens bloom around bright areas. Native keeps both at their original strength."
@@ -12049,7 +12063,7 @@ Add-Slider $sec 'Exposure (brightness)' 'D_exposure' @('Profile', '-1.0', '-0.75
 
 # The preset is the only new row in the default view. Custom reveals its controls.
 $script:lensSection = New-UiSection $pDe 'Lighting & effects'
-Add-Choice $script:lensSection 'Lens effects' 'LensEffects' @('Native', 'Soft', 'Custom')
+Add-Choice $script:lensSection 'Lens effects' 'LensEffects' @('Native', 'Soft', 'Custom', 'Focused')
 Add-Slider $script:lensSection 'Lens flare intensity' 'D_lens_flare_intensity' $FlareChoices
 $gainSteps = @(0..20 | ForEach-Object { "$($_ * 5)%" })
 Add-Slider $script:lensSection 'Starburst strength' 'StarburstStrength' $gainSteps
@@ -13690,9 +13704,13 @@ function Update-LensEffectsView {
     $row.Ctl.IsEnabled = $script:lensAvailable
     $row.Hint.Text = if ($issue -eq 'lens.newest') { TL $issue 'Choose Newest under Graphics > Engine to use lens effects.' }
         elseif ($issue) { TL $issue 'Update the launcher and game engine together to use lens effects.' }
-        elseif ($s.Extra -match '(?i)(^|;)\s*JAXE_(STARBURST|LENS_GHOSTS|SOFT_BLOOM|MASKED_GLARE|UNMASKED_GLARE|GLARE_PRECISION|BLOOM_PRECISION|EXPOSURE_WAIT|UPSCALER_AUTO_EXPOSURE)=') {
+        elseif ($s.LensEffects -eq 'Focused' -and !(Test-FlareEngine (Select-PlayEngine $hw $s) 'JAXE_FOCUSED_FLARES')) {
+            TL 'lens.update' 'Update the launcher and game engine together to use lens effects.'
+        }
+        elseif ($s.Extra -match '(?i)(^|;)\s*JAXE_(FOCUSED_FLARES|STARBURST|LENS_GHOSTS|SOFT_BLOOM|MASKED_GLARE|UNMASKED_GLARE|GLARE_PRECISION|BLOOM_PRECISION|EXPOSURE_WAIT|UPSCALER_AUTO_EXPOSURE)=') {
             TL 'lens.override' 'Advanced switches override some lens settings.'
         } elseif ($s.LensEffects -eq 'Soft') { TL 'lens.soft' '65% light halos and starbursts, 50% lens ghosts and softer bloom.' }
+        elseif ($s.LensEffects -eq 'Focused') { TL 'lens.focused' 'Fades off-center streaks, removes colored ghosts and limits bloom. Restart to apply.' }
         elseif ($s.LensEffects -eq 'Custom') { TL 'lens.custom' 'Tune the effects below. Changes apply on the next launch.' }
         else { Get-HelpHint 'LensEffects' }
     if ($script:searchActive) { return }

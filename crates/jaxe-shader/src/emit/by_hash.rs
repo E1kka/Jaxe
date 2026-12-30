@@ -1152,6 +1152,9 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             f.u8(optics.gain.unwrap_or(100));
             f.bool(optics.jitter);
             f.bool(optics.bloom);
+            if optics.focus {
+                f.0.update(b"focused-streak-samples-v1");
+            }
         }
         any = true;
     }
