@@ -8067,7 +8067,7 @@ fn prepared_conflicts_include_later_reads_and_overlaps_only() {
 impl CardInputs {
     pub(crate) fn check_steps(&self, lists: &[crate::list::Detached], order: &[usize]) {
         assert_eq!(self.0.len(), order.len());
-        if std::env::var("JAXE_PREPARE_CONFLICTS").as_deref() == Ok("1") && copy_late() {
+        if jaxe_core::config::frame_feature("JAXE_PREPARE_CONFLICTS") && copy_late() {
             let conflicts = self.2.as_ref().unwrap();
             assert_eq!(conflicts.at(0), &[1, 2]);
             assert_eq!(conflicts.at(1), &[0, 2]);
@@ -8087,7 +8087,7 @@ pub(crate) fn prepare_card_inputs(lists: &[crate::list::Detached], order: &[usiz
     let mut inputs = CardInputs(Vec::new(), SubmissionWrites::default(), None);
     scan_card_inputs(&runs, &mut inputs.0, &mut inputs.1);
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if crate::perf_flags::trial(&ON, "JAXE_PREPARE_CONFLICTS") && copy_late() {
+    if crate::perf_flags::automatic(&ON, "JAXE_PREPARE_CONFLICTS") && copy_late() {
         inputs.2 = CopyConflicts::build(&inputs.0);
     }
     inputs

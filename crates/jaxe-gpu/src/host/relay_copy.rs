@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    crate::perf_flags::trial(&ON, "JAXE_RELAY_COPY_QUEUE") && !crate::queues::one()
+    crate::perf_flags::automatic(&ON, "JAXE_RELAY_COPY_QUEUE") && !crate::queues::one()
 }
 
 pub(super) struct Lane {
@@ -53,7 +53,7 @@ impl Lane {
 }
 
 #[test]
-#[ignore = "isolated D3D12 device, JAXE_RELAY_COPY_QUEUE=1"]
+#[ignore = "isolated D3D12 device with separate graphics and copy queues"]
 fn relay_copy_reads_between_two_graphics_writes() {
     use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     let h = host().unwrap();

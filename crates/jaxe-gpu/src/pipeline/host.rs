@@ -2664,8 +2664,11 @@ fn check_compat_pipelines() {
 fn rt_off_indirect_reaches_both_gather_pipelines() {
     // Exercise both the loader and the pipeline consumer. Restart per mode
     // because shader replacement and the RT setting are process globals.
-    if std::env::var("JAXE_TEST_SCREEN_TIER").as_deref() == Ok("high") {
-        crate::frame_work::select_screen_lighting("high");
+    match std::env::var("JAXE_TEST_SCREEN_TIER").as_deref() {
+        Ok("high") => crate::frame_work::select_screen_lighting("high"),
+        Ok("medium") => crate::frame_work::select_screen_lighting("medium"),
+        Ok("low") => crate::frame_work::select_screen_lighting("low"),
+        _ => {}
     }
     crate::shader_replace::open().unwrap();
     let _host = host().unwrap();

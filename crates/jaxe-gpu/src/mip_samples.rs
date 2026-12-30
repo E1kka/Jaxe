@@ -12,11 +12,8 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 // Heap view, loop report, lighting report, then private mesh UAVs.
 pub(crate) const OFFSET: u32 = 3 + crate::mesh_report::PROBES.len() as u32;
 
-// Limit Auto to the validated 2D explicit-LOD pixel program. Never pick
-// the first shader in a user's cache, whose order varies across machines.
-const AUTO_SHADER: &str = "df939974040ca239";
-// Explicit-LOD programs checked against the flyby pipeline cache. Require
-// the normal translator eligibility checks even for this opt-in set.
+// Use a stable set of validated explicit-LOD pixel programs, independent of
+// cache order. Each still has to pass the translator's eligibility checks.
 const WIDE: &str = "df939974040ca239,618a9eb51df0501d,6cabb2ec53ed114d,61d47169dce53a3b";
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -33,8 +30,8 @@ fn choose(value: Option<&str>, eligible: bool) -> Option<&str> {
         return None;
     }
     match value.map(str::trim) {
-        None => Some(AUTO_SHADER),
-        Some(s) if s.eq_ignore_ascii_case("auto") => Some(AUTO_SHADER),
+        None => Some(WIDE),
+        Some(s) if s.eq_ignore_ascii_case("auto") => Some(WIDE),
         Some(s) if s.eq_ignore_ascii_case("wide") => Some(WIDE),
         Some(s) if valid_targets(s) => Some(s),
         _ => None,
@@ -186,17 +183,19 @@ pub(crate) fn poll() {
 }
 
 #[test]
-fn automatic_feedback_selects_one_shader_and_respects_rollback() {
-    assert_eq!(choose(None, true), Some(AUTO_SHADER));
-    assert_eq!(choose(Some(" Auto "), true), Some(AUTO_SHADER));
+fn automatic_feedback_selects_validated_set_and_respects_rollback() {
+    assert_eq!(choose(None, true), Some(WIDE));
+    assert_eq!(choose(Some(" Auto "), true), Some(WIDE));
     assert_eq!(choose(None, false), None);
     assert_eq!(choose(Some("wide"), true), Some(WIDE));
     assert_eq!(choose(Some("wide"), false), None);
     assert!(valid_targets(WIDE));
-    assert_eq!(choose(Some(AUTO_SHADER), false), None);
+    let single = "df939974040ca239";
+    assert_eq!(choose(Some(single), false), None);
+    assert_eq!(choose(Some(single), true), Some(single));
     let custom = "0123456789ABCDEF";
     assert_eq!(choose(Some(custom), true), Some(custom));
-    let pair = format!("{AUTO_SHADER}, {custom}");
+    let pair = format!("{single}, {custom}");
     assert_eq!(choose(Some(&pair), true), Some(pair.as_str()));
     assert_eq!(choose(Some(&pair), false), None);
     assert!(!valid_targets(&[custom; MAX_PROGRAMS + 1].join(",")));

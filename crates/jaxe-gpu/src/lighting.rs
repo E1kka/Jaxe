@@ -376,7 +376,7 @@ pub(crate) fn prune(hash: &str, empty: bool, unbound: impl FnOnce() -> bool) -> 
         // A live resolve can clear history even with RT off. Only extend
         // coverage to verified zero dimensions or a zero indirect maximum.
         static RESOLVES: OnceLock<bool> = OnceLock::new();
-        if empty && crate::perf_flags::trial(&RESOLVES, "JAXE_PRUNE_EMPTY_RESOLVES")
+        if empty && crate::perf_flags::automatic(&RESOLVES, "JAXE_PRUNE_EMPTY_RESOLVES")
             && pass(hash).is_some()
         {
             Prune::Empty
@@ -406,7 +406,7 @@ fn automatic_pruning_requires_rt_off_and_respects_rollback() {
             (expected == "1").then_some(Prune::Empty)
         );
         assert_eq!(prune(known, false, || false), None);
-        let extra = std::env::var("JAXE_PRUNE_EMPTY_RESOLVES").as_deref() == Ok("1");
+        let extra = std::env::var("JAXE_PRUNE_EMPTY_RESOLVES").as_deref() != Ok("0");
         for hash in ["0ea6fac38d096770", "559d9f0184e15fe3"] {
             assert_eq!(prune(hash, true, || unreachable!()),
                        (expected == "1" && extra).then_some(Prune::Empty));
@@ -423,7 +423,10 @@ fn automatic_pruning_requires_rt_off_and_respects_rollback() {
         .chain(overrides.map(Some)).enumerate()
     {
         let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
-        cmd.env("JAXE_PRUNE_EMPTY_RESOLVES", if i == 0 { "0" } else { "1" });
+        cmd.env_remove("JAXE_PRUNE_EMPTY_RESOLVES");
+        if i == 0 {
+            cmd.env("JAXE_PRUNE_EMPTY_RESOLVES", "0");
+        }
         cmd.arg(TEST).env(CHILD, if disabled.is_none() { "1" } else { "0" })
             .env("JAXE_RT", "off");
         for key in overrides {

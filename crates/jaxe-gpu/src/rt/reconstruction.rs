@@ -16,7 +16,7 @@ static TABLE: std::sync::Mutex<BTreeMap<u64, Stored>> = std::sync::Mutex::new(BT
 
 fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    crate::perf_flags::trial(&ON, "JAXE_RETAIN_GEOMETRY") && standby_enabled()
+    crate::perf_flags::automatic(&ON, "JAXE_RETAIN_GEOMETRY") && standby_enabled()
 }
 
 fn table() -> std::sync::MutexGuard<'static, BTreeMap<u64, Stored>> {
@@ -145,7 +145,7 @@ fn suspended_shapes_rebind_addresses_and_reject_invalid_new_formats() {
 }
 
 #[test]
-#[ignore = "isolated process with JAXE_RETAIN_GEOMETRY=1 and RT standby"]
+#[ignore = "isolated process with RT standby and geometry retention"]
 fn suspended_recipe_is_consumed_once_and_dropped_on_retirement() {
     let dest = 0x10000;
     let input = TriangleInputs {

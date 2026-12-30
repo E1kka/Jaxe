@@ -18,7 +18,7 @@ fn enabled() -> bool {
 // submitter can still demand and drain any stream, including a queued one.
 pub(crate) fn stall_scope() -> Option<Scope> {
     static ON: OnceLock<bool> = OnceLock::new();
-    (crate::perf_flags::trial(&ON, "JAXE_PAUSE_SPECULATION") && enabled() && on())
+    (crate::perf_flags::automatic(&ON, "JAXE_PAUSE_SPECULATION") && enabled() && on())
         .then(|| activate(Vec::new()))
 }
 
@@ -105,7 +105,7 @@ fn worker_executes_demand_first_and_wakes_on_release() {
     let (tx, rx) = channel::<u64>();
     REPORT.set(tx).unwrap();
     let jobs: Vec<Arc<Stream>> = vec![Arc::default(), Arc::default()];
-    let pause = if std::env::var("JAXE_PAUSE_SPECULATION").as_deref() == Ok("1") {
+    let pause = if jaxe_core::config::frame_feature("JAXE_PAUSE_SPECULATION") {
         stall_scope().unwrap()
     } else {
         activate(Vec::new())
