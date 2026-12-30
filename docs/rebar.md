@@ -46,6 +46,12 @@ On supported discrete RX 6000 and RX 7000 cards with matching profiles, the laun
 
 On Linux, keeping the buffers that nearly every draw reads in video memory saved about 1.0 ms a frame. See [Findings from the Linux build](linux-findings.md) for which buffers can move and which can't.
 
+## Geometry upload queue trial
+
+Set `JAXE_PIECES_QUEUE=1` before launch to let the renderer collect completed geometry uploads while a loader holds the geometry registry. This applies to staged uploads and refills even with direct writes enabled. The renderer can defer reclaiming memory until the next submission or allocation. Reuse still requires a completed fence. Leave the switch unset or restart with `JAXE_PIECES_QUEUE=0` for the default behavior.
+
+Bench builds report peak registry acquisition, cleanup, and copy collection times in microseconds per reporting interval. The default path collects its pending copies during cleanup. The separate queue reports cumulative publication and deferral counts and the current outstanding bytes. A deferral means the registry was busy. It does not measure time saved.
+
 ## Checks
 
 Run `cargo test -p jaxe-gpu --lib -- rebar:: heapfeed:: bufobj:: pieces::` and `tools/test_rebar_launcher.ps1`. Use `-TestUi` in an STA PowerShell session to test the controls. For a live check, pass `-ProbeExe` with the path to the built jaxe.exe and its matching D3D12 Agility runtime beside it in D3D12.
