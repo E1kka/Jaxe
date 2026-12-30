@@ -61,8 +61,11 @@ fn road_gradients_change_only_the_target_and_preserve_bindings() {
             assert_eq!(rows.len(), 2);
             rows
         };
-        let (off, auto) = (run(Some("0")), run(None));
+        let (off, auto) = (run(Some("0")), run(Some("auto")));
+        let default = run(None);
         let protected = run(Some("protected"));
+        assert_eq!(default, protected, "default road sampling, mask {mask}");
+        assert_eq!(auto, run(Some("1")), "legacy gradient mode, mask {mask}");
         assert_eq!(auto[1], protected[1], "unrelated shader, mask {mask}");
         assert_eq!(auto[0][2], protected[0][2], "root layout, mask {mask}");
         assert_ne!(auto[0][3], protected[0][3], "stale protected key, mask {mask}");

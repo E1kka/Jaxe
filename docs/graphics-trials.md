@@ -42,16 +42,19 @@ motivated this comparison. Its costs and image quality in Jaxe are unverified.
 
 ## Headlights on concrete
 
-For the road trial set both options before starting Jaxe and restart after changing them.
+Upscaler texture bias and concrete protection are **on by default**. Leave the launcher's Advanced field empty for this feature. The earlier explicit settings `JAXE_UPSCALER_BIAS=1` and `JAXE_ROAD_GRADIENTS=protected` give the same result.
 
-```text
-JAXE_UPSCALER_BIAS=1
-JAXE_ROAD_GRADIENTS=protected
-```
+The road shader calculates texture gradients before the material branches and skips extra sharpening on four concrete normal maps. It keeps the primary bias and leaves colour, masks and detail on their original sampler. A full heap falls back to the original sampler. A replacement pixel shader controls its own sampling.
 
-The first switch enables the upscaler's texture bias across materials. It can sharpen other surfaces and increase shimmer or gloss. The second keeps the four concrete normal maps from receiving extra sharpening. It calculates texture gradients before the material branches, keeps the primary bias and leaves colour, masks and detail on their original sampler. The original sampler is also the fallback when the heap has no spare slot. A replacement pixel shader controls its own sampling.
+| Comparison | Advanced field |
+|---|---|
+| Current default | Remove both overrides |
+| Sharpening with the earlier AMD gradient pass | `JAXE_ROAD_GRADIENTS=auto` |
+| Earlier rendering defaults | `JAXE_UPSCALER_BIAS=0;JAXE_ROAD_GRADIENTS=auto` |
 
-Compare the defaults, bias alone and both settings on the same dry bridge at night. Park under a streetlamp, move slowly and stop again. Look for repeating curved bands, dark specks, softened markings and crawling reflections. Check asphalt, wet surfaces and skin separately. Remove both entries and restart to restore the previous defaults. The existing `JAXE_ROAD_GRADIENTS=0` override still disables the road pass.
+Restart after each change. `JAXE_UPSCALER_BIAS=0` alone drops the secondary bias across materials. `JAXE_ROAD_GRADIENTS=0` disables the entire road pass. The legacy value `1` keeps the same AMD-only behaviour as `auto`.
+
+Compare on the same dry bridge at night. Park under a streetlamp, move slowly and stop again. Look for repeating curved bands, dark specks, softened markings and crawling reflections. Extra sharpening can increase shimmer or gloss on asphalt, wet surfaces and skin.
 
 For a separate shadow check, `JAXE_D16_BIAS=1` rescales nonzero constant depth bias when hosting 16-bit depth with stencil in 24 bits. Native depth formats, slope and clamp stay unchanged. Compare contact shadows on several surfaces and check for visible gaps between objects and their shadows. Remove this switch and restart to restore the original bias.
 

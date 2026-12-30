@@ -431,7 +431,7 @@ impl crate::host::Reuse for Views {
 }
 
 #[test]
-#[ignore = "D3D12 with JAXE_ROAD_GRADIENTS=protected and JAXE_UPSCALER_BIAS=1"]
+#[ignore = "requires D3D12 and the default road sampling settings"]
 fn road_sampler_tracks_rebound_heaps_and_pending_writes() {
     use crate::sampler::{ROAD_SLOT, ROAD_SOURCE, ROAD_WORD};
     assert!(crate::sampler::protect_road());

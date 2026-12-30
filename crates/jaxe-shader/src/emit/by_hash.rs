@@ -1395,7 +1395,9 @@ mod tests {
 
 pub(super) fn protected_road() -> bool {
     static PROTECTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        std::env::var("JAXE_ROAD_GRADIENTS").as_deref() == Ok("protected")
+        // Unset selects the protected sampler. Explicit legacy values keep
+        // their old gradient behaviour, including AMD-only "auto" and "1".
+        std::env::var("JAXE_ROAD_GRADIENTS").map_or(true, |v| v == "protected")
     });
     *PROTECTED
 }
