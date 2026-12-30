@@ -18,9 +18,9 @@ Compare `workers` with `workers-callbacks` on the same binary to isolate callbac
 
 Polaris and other legacy barrier paths keep original recording. The same applies with `JAXE_NOTED_LISTS=0` or when automatic list selection skips workers on systems with fewer than eight available logical processors. No additional mesh experiments are enabled by this default.
 
-## Optional worker experiments
+## Native worker group
 
-Set `JAXE_NATIVE_TRIALS=1` in the engine environment and restart to enable the group. Each switch below also accepts `1` independently or `0` to exclude it from the group. Remove the group switch and all individual overrides below and restart to restore normal recording. These experiments require native workers, enhanced barriers and mesh pairing off. Diagnostics and Tracy builds skip them.
+Play enables `JAXE_NATIVE_TRIALS` by default, including `JAXE_NATIVE_BINDINGS`. Set the group to `0` and restart to disable it. Individual switches override the group with `1` or `0`. These paths require native workers, enhanced barriers and mesh pairing off. Diagnostics and Tracy builds skip them.
 
 | Switch | Work affected |
 |---|---|
@@ -78,7 +78,7 @@ Check `draws` in `native recording trials`. The `native draw paths` line counts 
 
 ### Separate follow-up experiments
 
-The worker now adds up binding and transfer counts as it replays a chunk and publishes them before signaling completion. This leaves the handoff threshold unchanged. The following switches are independent of `JAXE_NATIVE_TRIALS` and of each other. Each defaults to off and requires the same worker selection as the group above. Set one to `1` in the engine environment and restart. Remove it and restart to roll it back.
+The worker now adds up binding and transfer counts as it replays a chunk and publishes them before signaling completion. This leaves the handoff threshold unchanged. The following switches are independent of `JAXE_NATIVE_TRIALS` and of each other. Only `JAXE_NATIVE_DYNAMIC` in this table defaults to on. All require the same worker selection as the group above. Set an individual switch to `1` or `0` and restart.
 
 | Switch | Work affected | What to check |
 |---|---|---|
@@ -95,7 +95,7 @@ For profiling use `JAXE_CARD_TIMES=sample` and keep frame work tracking enabled 
 
 ### D3D12 binding, state, transitions and geometry
 
-These five switches also default to off, independently of `JAXE_NATIVE_TRIALS`. Set each to `1` before launch. They require the same worker mode as the first group. Remove a switch and restart to restore the previous behavior. Check `native D3D12 paths` at startup and compare successive `native D3D12 totals` reports.
+Of these five independent switches, only `JAXE_NATIVE_FIXED` defaults to on. Set each to `1` or `0` before launch. They require the same worker mode as the first group. Remove an override and restart to restore the default. Check `native D3D12 paths` at startup and compare successive `native D3D12 totals` reports.
 
 | Switch | Work affected | What to check |
 |---|---|---|
@@ -111,7 +111,7 @@ On both recording paths the shared blend setter passes four ones to D3D12 for a 
 
 ### Returning view descriptors on AMD
 
-Set `JAXE_NATIVE_SLOTS=1` and restart to spread a large group of ready descriptors over multiple calls to submit or free a view. This uses the worker requirements above and stays off even with `JAXE_NATIVE_TRIALS=1`. Remove the override and restart for the original behavior.
+Play enables `JAXE_NATIVE_SLOTS` by default to spread large groups of ready descriptors over multiple calls. It uses the worker requirements above and is independent of `JAXE_NATIVE_TRIALS`. Set it to `0` and restart to disable batching.
 
 Each ordinary call returns up to 256 slots, with a larger batch if needed to leave at most 3,072 stamped slots behind. The next poll in a later frame drains all ready slots. So does a poll with at least 16,384 queued entries, unknown memory headroom or less than 512 MiB of headroom. The three-frame hold and completion checks still apply. Delayed slots can hold textures longer and shift work onto the thread freeing a view.
 

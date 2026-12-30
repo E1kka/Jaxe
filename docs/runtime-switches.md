@@ -55,7 +55,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_BARRIER_TEX_DEDUP` | [perf_flags.rs](../crates/jaxe-gpu/src/perf_flags.rs) |
 | `JAXE_BATCH_ALIASES` | [watch.rs](../crates/jaxe-gpu/src/watch.rs) |
 | `JAXE_BATCH_REMAP` | [xmem.rs](../crates/jaxe-hle/src/modules/xmem.rs) |
-| `JAXE_BATCH_SIGNALS` | [host.rs](../crates/jaxe-gpu/src/host.rs), [jaxe.ps1](../release/jaxe.ps1) |
+| `JAXE_BATCH_SIGNALS` | [main.rs](../apps/jaxe/src/main.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_BATCH_STATIC_BLAS` | [gpu_cost.rs](../crates/jaxe-gpu/src/gpu_cost.rs) |
 | `JAXE_BC7_DISK` | [texevents.rs](../crates/jaxe-gpu/src/texevents.rs), [disk_rows.rs](../crates/jaxe-gpu/src/texevents/disk_rows.rs) |
 | `JAXE_BC7_PACKED` | [avx2.rs](../crates/jaxe-formats/src/bcpack/avx2.rs) |
@@ -224,9 +224,9 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_FAST_DETILE` | [texture.rs](../crates/jaxe-formats/src/texture.rs) |
 | `JAXE_FAST_FP` | [mod.rs](../crates/jaxe-shader/src/emit/mod.rs), [lib.rs](../crates/jaxe-shader/src/lib.rs) |
 | `JAXE_FAST_HEAP_TABLES` | [perf_flags.rs](../crates/jaxe-gpu/src/perf_flags.rs) |
-| `JAXE_FAST_SIM` | [fast_sim.rs](../apps/jaxe/src/fast_sim.rs), [jaxe.ps1](../release/jaxe.ps1) |
+| `JAXE_FAST_SIM` | [fast_sim.rs](../apps/jaxe/src/fast_sim.rs), [main.rs](../apps/jaxe/src/main.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_FAST_SIM_TRACE` | [profile.rs](../apps/jaxe/src/fast_sim/profile.rs) |
-| `JAXE_FED_HEAP_HIGH` | [residency.rs](../crates/jaxe-gpu/src/residency.rs) |
+| `JAXE_FED_HEAP_HIGH` | [main.rs](../apps/jaxe/src/main.rs), [residency.rs](../crates/jaxe-gpu/src/residency.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_FEED_DIRECT` | [heapfeed.rs](../crates/jaxe-gpu/src/heapfeed.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_FG_HUDLESS` | [hudless.rs](../crates/jaxe-gpu/src/hudless.rs) |
 | `JAXE_FG_HUDLESS_TRACKED` | [hudless.rs](../crates/jaxe-gpu/src/hudless.rs) |
@@ -296,7 +296,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_GPU_UPLOAD` | [radeon.rs](../crates/jaxe-gpu/src/cardmem/radeon.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [legacy_gpu.rs](../crates/jaxe-gpu/src/legacy_gpu.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GPU_WORK_REDUCTION` | [subrender.rs](../apps/jaxe/src/subrender.rs), [gpu_cost.rs](../crates/jaxe-gpu/src/gpu_cost.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [lighting.rs](../crates/jaxe-gpu/src/lighting.rs) |
 | `JAXE_GPU_WORK_TRACE` | [gpu_cost.rs](../crates/jaxe-gpu/src/gpu_cost.rs) |
-| `JAXE_GROUP_BARRIER_LISTS` | [host.rs](../crates/jaxe-gpu/src/host.rs) |
+| `JAXE_GROUP_BARRIER_LISTS` | [main.rs](../apps/jaxe/src/main.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GROUP_TRANSITIONS` | [gpu_cost.rs](../crates/jaxe-gpu/src/gpu_cost.rs) |
 | `JAXE_GUARD_MESH_INDIRECT` | [draw.rs](../crates/jaxe-gpu/src/draw.rs), [indirect.rs](../crates/jaxe-gpu/src/indirect.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GUIDE_LEGACY` | [reflection.rs](../crates/jaxe-gpu/src/reflection.rs) |
@@ -404,12 +404,12 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_MOUSE_SENS` | [mnk.rs](../crates/jaxe-hle/src/modules/gameinput/mnk.rs), [mouse.rs](../crates/jaxe-hle/src/modules/gameinput/mouse.rs) |
 | `JAXE_NAME_OBJECTS` | [host.rs](../crates/jaxe-gpu/src/host.rs) |
 | `JAXE_NATIVE_BARRIERS` | [tests.rs](../apps/jaxe/src/native_render/commands/tests.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
-| `JAXE_NATIVE_BINDINGS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
+| `JAXE_NATIVE_BINDINGS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_NATIVE_COMMANDS` | [tests.rs](../apps/jaxe/src/native_render/commands/tests.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_COMMAND_GROUP` | [commands.rs](../apps/jaxe/src/native_render/commands.rs), [tests.rs](../apps/jaxe/src/native_render/commands/tests.rs) |
 | `JAXE_NATIVE_DRAWS` | [coverage_tests.rs](../apps/jaxe/src/native_render/coverage_tests.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
-| `JAXE_NATIVE_DYNAMIC` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
-| `JAXE_NATIVE_FIXED` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
+| `JAXE_NATIVE_DYNAMIC` | [main.rs](../apps/jaxe/src/main.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [jaxe.ps1](../release/jaxe.ps1) |
+| `JAXE_NATIVE_FIXED` | [main.rs](../apps/jaxe/src/main.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_NATIVE_GEOMETRY` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_GPU_PROFILE` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_MOUSE` | [mnk.rs](../crates/jaxe-hle/src/modules/gameinput/mnk.rs), [lifecycle.rs](../crates/jaxe-hle/src/modules/lifecycle.rs), [mousehook.rs](../crates/jaxe-hle/src/mousehook.rs) |
@@ -421,14 +421,14 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_NATIVE_ROOTS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_SAVE_LABELS` | [native_labels.rs](../crates/jaxe-hle/src/settings/menu/native_labels.rs) |
 | `JAXE_NATIVE_SIZE` | [settings.rs](../crates/jaxe-hle/src/settings.rs) |
-| `JAXE_NATIVE_SLOTS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [slotfree.rs](../crates/jaxe-gpu/src/slotfree.rs) |
+| `JAXE_NATIVE_SLOTS` | [main.rs](../apps/jaxe/src/main.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [slotfree.rs](../crates/jaxe-gpu/src/slotfree.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_NATIVE_STATE` | [noted.rs](../crates/jaxe-gpu/src/list/noted.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_SUBMIT` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_SYNC` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_TEXTURES` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_TILES` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NATIVE_TRANSFERS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
-| `JAXE_NATIVE_TRIALS` | [coverage_tests.rs](../apps/jaxe/src/native_render/coverage_tests.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
+| `JAXE_NATIVE_TRIALS` | [main.rs](../apps/jaxe/src/main.rs), [coverage_tests.rs](../apps/jaxe/src/native_render/coverage_tests.rs), [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_NATIVE_UPLOADS` | [native_trials.rs](../crates/jaxe-gpu/src/native_trials.rs) |
 | `JAXE_NOOP_TEX_DROP` | [barriers.rs](../crates/jaxe-gpu/src/barriers.rs) |
 | `JAXE_NOTED_LISTS` | [tests.rs](../apps/jaxe/src/native_render/commands/tests.rs), [noted.rs](../crates/jaxe-gpu/src/list/noted.rs), [demand.rs](../crates/jaxe-gpu/src/list/noted/demand.rs) |
@@ -475,8 +475,8 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_PHONE_LIGHT` | [phone.rs](../crates/jaxe-gpu/src/phone.rs) |
 | `JAXE_PIECES_COPY_CPU_WAIT` | [host.rs](../crates/jaxe-gpu/src/host.rs) |
 | `JAXE_PIECES_COPY_UNORDERED` | [host.rs](../crates/jaxe-gpu/src/host.rs) |
-| `JAXE_PIECES_DIRECT` | [pieces.rs](../crates/jaxe-gpu/src/pieces.rs), [jaxe.ps1](../release/jaxe.ps1) |
-| `JAXE_PIECES_QUEUE` | [pieces.rs](../crates/jaxe-gpu/src/pieces.rs), [ready.rs](../crates/jaxe-gpu/src/pieces/ready.rs) |
+| `JAXE_PIECES_DIRECT` | [main.rs](../apps/jaxe/src/main.rs), [pieces.rs](../crates/jaxe-gpu/src/pieces.rs), [jaxe.ps1](../release/jaxe.ps1) |
+| `JAXE_PIECES_QUEUE` | [main.rs](../apps/jaxe/src/main.rs), [pieces.rs](../crates/jaxe-gpu/src/pieces.rs), [ready.rs](../crates/jaxe-gpu/src/pieces/ready.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_PIECE_MERGE` | [pieces.rs](../crates/jaxe-gpu/src/pieces.rs) |
 | `JAXE_PIPELINE_CLAIM_DIRECT` | [make.rs](../crates/jaxe-gpu/src/pipeline/make.rs) |
 | `JAXE_PIPELINE_DROP_MS` | [make.rs](../crates/jaxe-gpu/src/pipeline/make.rs) |
@@ -539,7 +539,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_RDNA_FLOAT` | [host.rs](../crates/jaxe-gpu/src/host.rs), [mod.rs](../crates/jaxe-shader/src/emit/mod.rs), [lib.rs](../crates/jaxe-shader/src/lib.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_RDNA_REFLECTIONS` | [reflection.rs](../crates/jaxe-gpu/src/reflection.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_READ_RECORD_SPINS` | [descriptor.rs](../crates/jaxe-gpu/src/descriptor.rs) |
-| `JAXE_RECENT_PIPELINES` | [warm.rs](../crates/jaxe-gpu/src/pipeline/warm.rs) |
+| `JAXE_RECENT_PIPELINES` | [main.rs](../apps/jaxe/src/main.rs), [warm.rs](../crates/jaxe-gpu/src/pipeline/warm.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_RECLAIM_TEXTURES` | [stream_work.rs](../crates/jaxe-gpu/src/stream_work.rs) |
 | `JAXE_RECORD` | [passrec.rs](../crates/jaxe-gpu/src/passrec.rs) |
 | `JAXE_RECORD_BACKLOG_MB` | [passrec.rs](../crates/jaxe-gpu/src/passrec.rs) |
@@ -635,7 +635,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_SKIP_PIPELINES` | [pipeline.rs](../crates/jaxe-gpu/src/pipeline.rs) |
 | `JAXE_SLEEP_CAP` | [waits.rs](../crates/jaxe-hle/src/modules/waits.rs) |
 | `JAXE_SMART_TRIM` | [mips.rs](../crates/jaxe-gpu/src/mips.rs) |
-| `JAXE_SMEM_VEC` | [mod.rs](../crates/jaxe-shader/src/emit/mod.rs), [lib.rs](../crates/jaxe-shader/src/lib.rs) |
+| `JAXE_SMEM_VEC` | [main.rs](../apps/jaxe/src/main.rs), [mod.rs](../crates/jaxe-shader/src/emit/mod.rs), [lib.rs](../crates/jaxe-shader/src/lib.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_SMOKE_POLARIS` | [host.rs](../crates/jaxe-gpu/src/host.rs), [alias_tests.rs](../crates/jaxe-gpu/src/resource/alias_tests.rs), [rt.rs](../crates/jaxe-gpu/src/rt.rs) |
 | `JAXE_SOFT_BLOOM` | [build.rs](../apps/jaxe/build.rs), [corona.rs](../crates/jaxe-gpu/src/corona.rs), [shader_replace.rs](../crates/jaxe-gpu/src/shader_replace.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_SOLID_CABLES` | [by_hash.rs](../crates/jaxe-shader/src/emit/by_hash.rs), [lib.rs](../crates/jaxe-shader/src/lib.rs), [jaxe.ps1](../release/jaxe.ps1) |

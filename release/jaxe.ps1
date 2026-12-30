@@ -578,9 +578,9 @@ $Defaults = [ordered]@{
     KeroseneChannel = 'Jaxe managed'
     ShaderOptimizer = 'Auto'
     FlickerProtection = 'Auto'; FlickerSaved = ''
-    FastSimulation = 'Off'
+    FastSimulation = 'Work batches'
     CameraFov = 'Default'
-    UploadMode = 'Auto'; DirectObjects = 'Auto'; DirectPieces = 'Off'; UploadReserve = 'Off'
+    UploadMode = 'Auto'; DirectObjects = 'Auto'; DirectPieces = 'On'; UploadReserve = 'Off'
     LensEffects = 'Native'; StarburstStrength = '100%'; GhostStrength = '100%'
     LensBloom = 'Native'; LensPrecision = 'Default'; LensExposure = 'Default'
     ShadowDistance = 'Auto'; ShadowCascades = 'Auto'
@@ -1185,6 +1185,7 @@ function Set-UploadPolicy($settings, $envMap) {
     if ($settings.DirectObjects -eq 'On') { $envMap.JAXE_OBJECT_DIRECT = 1 }
     if ($settings.DirectObjects -eq 'Off') { $envMap.JAXE_OBJECT_DIRECT = 0 }
     if ($settings.DirectPieces -eq 'On') { $envMap.JAXE_PIECES_DIRECT = 1 }
+    if ($settings.DirectPieces -eq 'Off') { $envMap.JAXE_PIECES_DIRECT = 0 }
     if ($settings.UploadReserve -match '^(512|1024|2048) MB$') {
         $envMap.JAXE_UPLOAD_RESERVE_MB = $Matches[1]
     }
@@ -1841,6 +1842,7 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     $cd = & $pctOf $s.CrowdDensity; if ($cd -ne 100) { $e.JAXE_CROWD_DENSITY = $cd }
     $td = & $pctOf $s.TrafficDensity; if ($td -ne 100) { $e.JAXE_TRAFFIC_DENSITY = $td }
     switch ($s.FastSimulation) {
+        'Off'                { $e.JAXE_FAST_SIM = '0' }
         'Work batches'       { $e.JAXE_FAST_SIM = 'jobs' }
         'Background updates' { $e.JAXE_FAST_SIM = 'background' }
         'Combined'           { $e.JAXE_FAST_SIM = '1' }
@@ -2508,7 +2510,8 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     if ($e.JAXE_LIGHTING_TAA -eq '1') { $game['taa'] = '1' }
     $e.Remove('JAXE_COOP')
     # Apply exclusions after Advanced overrides. Keep the standard benchmark comparable.
-    if ($oldEngine -or $s.Multiplayer -eq 'On' -or $s._Bench -eq '1') { $e.Remove('JAXE_FAST_SIM') }
+    if ($oldEngine) { $e.Remove('JAXE_FAST_SIM') }
+    elseif ($s.Multiplayer -eq 'On' -or $s._Bench -eq '1') { $e.JAXE_FAST_SIM = '0' }
     $cmd = @('--console', $(if ($pro) { 'ps5-pro' } elseif ($console -eq 'Series S') { 'series-s' } else { 'series-x' }))
     # Explicit sizes override automatic pool management.
     $budget = 0
@@ -10166,7 +10169,13 @@ function Show-ControlsGuide {
 
 # ---- Switches: every JAXE_ switch the launcher knows, its stock default and the value the next launch sets ----
 function Get-SwitchEnv($swSettings) {
-    try { (Get-Launch $hw $swSettings).Env } catch { [ordered]@{} }
+    try {
+        $map = (Get-Launch $hw $swSettings).Env
+        if (!$map.Contains('JAXE_NATIVE_BINDINGS') -and $map.Contains('JAXE_NATIVE_TRIALS')) {
+            $map.JAXE_NATIVE_BINDINGS = $map.JAXE_NATIVE_TRIALS
+        }
+        $map
+    } catch { [ordered]@{} }
 }
 function Update-SwitchActive {
     Read-Form
@@ -10236,6 +10245,10 @@ function Show-SwitchesGuide {
     # Switches whose default depends on the card or the game's settings stay '(not set)'.
     $script:swFallback = @{
         JAXE_LEGACY_AVX = 'auto'; JAXE_LEGACY_BMI = 'auto'; JAXE_NATIVE_RENDER = 'workers-callbacks'
+        JAXE_NATIVE_TRIALS = '1'; JAXE_NATIVE_BINDINGS = '1'; JAXE_NATIVE_SLOTS = '1'
+        JAXE_NATIVE_DYNAMIC = '1'; JAXE_NATIVE_FIXED = '1'; JAXE_PIECES_QUEUE = '1'
+        JAXE_BATCH_SIGNALS = '1'; JAXE_FED_HEAP_HIGH = '1'; JAXE_SMEM_VEC = '1'
+        JAXE_GROUP_BARRIER_LISTS = '1'; JAXE_RECENT_PIPELINES = '1'
         JAXE_DSTORAGE_PRIORITY = 'auto'; JAXE_DSTORAGE_PARALLEL_READS = '1'; JAXE_DSTORAGE_STORE_ZLIB = '1'
         JAXE_DSTORAGE_ZLIB_CAP_MB = '8192'; JAXE_DSTORAGE_CACHE_GB = '256'; JAXE_KEEP_MIN_FREE_MB = '4096'
         JAXE_ANTILAG2 = '0'; JAXE_EVEN_PACING = '0'; JAXE_BORDERLESS_SHORT = '0'; JAXE_NO_TEARING = '0'; JAXE_VSYNC = '0'; JAXE_MNK = '1'
@@ -10286,8 +10299,17 @@ function Show-SwitchesGuide {
         ,@('JAXE_BORDERLESS_SHORT', '1', 'Window 1 px short (the No Signal fix for 240Hz+ DSC monitors). A little less smooth; the taskbar can show.')
         ,@('JAXE_NO_TEARING', '1', 'No-tearing mode used with the No Signal fix: keeps Windows composing the screen.')
         ,@('JAXE_PRESENT_CAP', '1', 'The swap chain no bigger than the monitor. Without it the console''s 4K interface plane is presented on every PC and Windows scales it down every frame. On since 2026.12.14.1 for RX 9000 and for RX 6000 / 7000 under 10 GB (memory); 0 keeps the console size (4K) and the scale-down.')
-        ,@('JAXE_BATCH_SIGNALS', '1', 'Testing: GPU work handed to the card in fewer, bigger batches (fewer sync points). Off by default while measured.')
-        ,@('JAXE_PIECES_DIRECT', '1', 'Testing: uploads written straight into card memory with Resizable BAR / Smart Access Memory instead of a staging copy. Off by default while measured.')
+        ,@('JAXE_BATCH_SIGNALS', '0', 'Batch GPU signals. Set to 0 to allow adaptive signaling on supported setups.')
+        ,@('JAXE_PIECES_QUEUE', '0', 'Collect ready geometry uploads separately while a loader is allocating memory.')
+        ,@('JAXE_NATIVE_TRIALS', '0', 'Use the native worker group, including bindings when available.')
+        ,@('JAXE_NATIVE_BINDINGS', '0', 'Record eligible bindings on native workers. Inherits the native worker group.')
+        ,@('JAXE_NATIVE_SLOTS', '0', 'Split large descriptor cleanup batches.')
+        ,@('JAXE_NATIVE_DYNAMIC', '0', 'Prefer faster builds for eligible dynamic ray tracing structures.')
+        ,@('JAXE_NATIVE_FIXED', '0', 'Preserve fast builds for eligible static ray tracing structures.')
+        ,@('JAXE_FED_HEAP_HIGH', '0', 'Raise the residency priority of the graphics feed heap.')
+        ,@('JAXE_SMEM_VEC', '0', 'Combine compatible shader memory reads.')
+        ,@('JAXE_GROUP_BARRIER_LISTS', '0', 'Group compatible barrier lists.')
+        ,@('JAXE_RECENT_PIPELINES', '0', 'Use recent pipeline order during preparation.')
         ,@('JAXE_PRIORITY_BOOST', 'keep', 'Testing: keeps Windows'' thread priority boost on (the game turns it off at start). Aimed at fewer short hitches.')
         ,@('JAXE_D3D12_BACKGROUND', '0', 'Testing: stops the driver re-optimizing shaders in the background during play. Aimed at fewer hitches; shaders may run a little less optimized.')
         ,@('JAXE_COLD_SKIP', '0', 'Turns off skipping memory checks for data that has not changed (on by default; off is slower). Only to test a problem.')

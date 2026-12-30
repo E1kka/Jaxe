@@ -1,8 +1,10 @@
 # Graphics performance experiments
 
-The five experiments in the first table are off by default. Set one to `1` before launch, then restart without it to restore the usual path. They are independent of the group setting in [streaming and submission experiments](stream-work.md). No performance benefit has been established.
+Play enables `JAXE_FED_HEAP_HIGH`, `JAXE_GROUP_BARRIER_LISTS` and `JAXE_RECENT_PIPELINES` by default. The other two switches in the table remain off. Set an individual switch to `0` and restart to disable it. The group setting in [streaming and submission experiments](stream-work.md) remains independent. A gameplay benefit has yet to be verified.
 
-The profiler measures work. Leave it off when timing the other experiments. The feed heap trial needs confirmation under physical memory pressure. Prior barrier grouping runs found no folded inputs on the test route. Recent pipeline hints and Windows priority showed regressions in some trials. Keep them for diagnosis and controlled comparisons.
+Play also enables `JAXE_BATCH_SIGNALS`, which batches signals and disables adaptive signaling. Set it to `0` to allow adaptive signaling where supported. `JAXE_SMEM_VEC` combines eligible shader memory reads in Play, precompilation and translation. Set it to `0` consistently across commands to disable it. The shader cache tracks the selected value.
+
+The profiler measures work. Leave it off when timing the other experiments. The feed heap trial needs confirmation under physical memory pressure. Prior barrier grouping runs found no folded inputs on the test route. Recent pipeline hints and Windows priority showed regressions in some trials. Use separate comparisons to evaluate their impact.
 
 | Switch | Effect and verification |
 |---|---|
