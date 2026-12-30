@@ -5479,9 +5479,39 @@ function Get-PlayRecovery($settings, $hw, $engineHash) {
             if ($choices.Contains($k) -and $settings[$k] -in $choices[$k]) { $picks[$k] = [string]$settings[$k] }
         }
         if (!$picks.Count) { return }
-        $plan = @{ Path=$path; Picks=$picks; Retry=$null; Good=$null }
+        $gpuRetry = $settings.Extra -match '(?:^|;)\s*JAXE_GPU_RECOVERY=1\s*(?:;|$)' -and
+            $settings.Extra -notmatch '(?:^|;)\s*JAXE_(FRAME_RATE|FRAME_GENERATION|FRAME_GENERATOR|XESS_FG)='
+        $plan = @{ Path=$path; Picks=$picks; Retry=$null; Good=$null; GpuRetry=$gpuRetry }
         if (![IO.File]::Exists($path) -or [IO.FileInfo]::new($path).Length -gt 16384) { return $plan }
         $prior = [IO.File]::ReadAllText($path) | ConvertFrom-Json -ErrorAction Stop
+        if ($null -ne $prior.HangUtc) {
+            # Same profile, engine, adapter and settings. Consume the offer
+            # before prompting, even on decline or an interrupted retry.
+            $good = [ordered]@{}
+            foreach ($k in $picks.Keys) {
+                if ($prior.Good.$k -is [string] -and $prior.Good.$k -in $choices[$k]) {
+                    $good[$k] = $prior.Good.$k
+                }
+            }
+            if ($good.Count -eq $picks.Count) { $plan.Good = $good }
+            Save-PlayRecovery $plan $null
+            $age = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$prior.HangUtc
+            if (!$gpuRetry -or $age -lt 0 -or $age -gt 86400) { return $plan }
+            foreach ($k in $picks.Keys) {
+                if ($prior.Failed.$k -isnot [string] -or $picks[$k] -ne $prior.Failed.$k) { return $plan }
+            }
+            if ('30' -notin $choices.FrameRate -or 'Off' -notin $choices.FrameGen) { return $plan }
+            $copy = @{}
+            foreach ($k in $settings.Keys) { $copy[$k] = $settings[$k] }
+            $copy.FrameRate = '30'
+            $copy.FrameGen = $copy.AmdNrFgMode = 'Off'
+            $copy.Extra = @(($settings.Extra -split ';') | Where-Object { $_ -notmatch '^\s*JAXE_DRIVING_TRIALS=' }) -join ';'
+            if ($settings.FrameRate -eq '30' -and $settings.FrameGen -eq 'Off' -and
+                (!$settings.AmdNrFgMode -or $settings.AmdNrFgMode -eq 'Off') -and $copy.Extra -eq $settings.Extra) { return $plan }
+            $message = TL 'msg.gpuRetry' 'The GPU hung. Try 30 FPS with frame generation and driving trials off for one launch? Saved settings stay unchanged.'
+            if ((Show-Msg $message 'YesNo' 'Question') -eq 'Yes') { $plan.Retry = $copy }
+            return $plan
+        }
         $good = [ordered]@{}
         $changed = $false
         $sameFailure = $true
@@ -5509,12 +5539,14 @@ function Get-PlayRecovery($settings, $hw, $engineHash) {
     } catch { Write-Verbose $_; return $plan }
 }
 
-function Save-PlayRecovery($plan, $failed) {
+function Save-PlayRecovery($plan, $failed, $hangUtc = $null) {
     $path = $plan.Path
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
     $tmp = "$path.$([guid]::NewGuid().ToString('N')).tmp"
     try {
-        $text = @{Good=$plan.Good; Failed=$failed} | ConvertTo-Json -Depth 3 -Compress
+        $snapshot = @{Good=$plan.Good; Failed=$failed}
+        if ($null -ne $hangUtc) { $snapshot.HangUtc = $hangUtc }
+        $text = $snapshot | ConvertTo-Json -Depth 3 -Compress
         [IO.File]::WriteAllText($tmp,$text)
         if ([IO.File]::Exists($path)) { [IO.File]::Replace($tmp,$path,[NullString]::Value) }
         else { [IO.File]::Move($tmp,$path) }
@@ -5523,6 +5555,12 @@ function Save-PlayRecovery($plan, $failed) {
 
 function Complete-PlayRecovery($plan, [string]$text, $code) {
     if (!$plan -or $plan.Retry -or $null -eq $code) { return }
+    # The terminal host error must carry DXGI_ERROR_DEVICE_HUNG. Check
+    # before the world marker can promote a failed session to known good.
+    if ($plan.GpuRetry -and $code -ne 0 -and $text -match '(?im)^(?:jaxe: host GPU failure:|[0-9T:.-]+Z +ERROR jaxe_gpu::host: [^\r\n]{0,512}?device removed:)[^\r\n;]{0,512}?\b0x887A0006\b') {
+        Save-PlayRecovery $plan $plan.Picks ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+        return
+    }
     $world = $text -match '(?m)^[0-9T:.-]+Z +INFO jaxe_hle::benchfly: play world confirmed\r?$'
     # Use the same rendering threshold as Tune. First Present and a single
     # loading frame are insufficient. Count each timestamp only once.
@@ -10301,6 +10339,8 @@ function Show-SwitchesGuide {
         ,@('JAXE_PRESENT_CAP', '1', 'The swap chain no bigger than the monitor. Without it the console''s 4K interface plane is presented on every PC and Windows scales it down every frame. On since 2026.12.14.1 for RX 9000 and for RX 6000 / 7000 under 10 GB (memory); 0 keeps the console size (4K) and the scale-down.')
         ,@('JAXE_BATCH_SIGNALS', '0', 'Batch GPU signals. Set to 0 to allow adaptive signaling on supported setups.')
         ,@('JAXE_PIECES_QUEUE', '0', 'Collect ready geometry uploads separately while a loader is allocating memory.')
+        ,@('JAXE_DRIVING_TRIALS', 'all', 'Opt in to driving experiments. Use all or a comma-separated selection of detail, barriers, blas, history, reads, radeon, trees, predict and memory. Clear to restore normal rendering.')
+        ,@('JAXE_GPU_RECOVERY', '1', 'Offer a single launch at 30 FPS without frame generation or driving trials after a confirmed GPU hang.')
         ,@('JAXE_NATIVE_TRIALS', '0', 'Use the native worker group, including bindings when available.')
         ,@('JAXE_NATIVE_BINDINGS', '0', 'Record eligible bindings on native workers. Inherits the native worker group.')
         ,@('JAXE_NATIVE_SLOTS', '0', 'Split large descriptor cleanup batches.')

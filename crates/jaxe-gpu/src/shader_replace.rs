@@ -367,6 +367,24 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
     {
         return Some(gather);
     }
+    // Give RT-off lighting and diagnostic programs first refusal. The
+    // loader verifies both digests and binding sets before switching either.
+    if stage == "compute" && !legacy && !jaxe_shader::emit::ray_misses()
+        && jaxe_core::config::driving().radeon
+        && jaxe_shader::emit::rdna4::enabled(jaxe_shader::emit::rdna4::DXC)
+        && jaxe_shader::emit::view_heap_limit() == 999_999
+        && jaxe_shader::emit::view_title_limit() == 606_782
+        && let Some(index) = INDIRECT_GATHERS.iter().position(|&id| id == hash)
+    {
+        static SINGLE: OnceLock<Option<[File; 2]>> = OnceLock::new();
+        if let Some(pair) = SINGLE.get_or_init(|| {
+            let pair = indirect_pair(files(), "gather-single")?;
+            tracing::info!("Radeon gather: skip zero-weight reflection samples");
+            Some(pair)
+        }) {
+            return Some(&pair[index]);
+        }
+    }
     if stage == "compute"
         && contact_quality().is_some()
         && POLARIS_MISSES.lines().any(|s| s == hash)
@@ -506,13 +524,18 @@ fn indirect_gathers_need_both_bundled_shaders() {
             let (key, file) = load(&dir.join(format!("{hash}.compute.dxil"))).unwrap();
             pack.insert(key, file);
         }
+        let single = indirect_pair(&pack, "gather-single").expect("matched Radeon gather pair");
         let pair = indirect_pair(&pack, "rt-off-indirect").expect("matched opaque and skin gathers");
         for (hash, variant) in INDIRECT_GATHERS.into_iter().zip(pair) {
             let key = (hash.to_owned(), "compute");
+            let tuned = &single[usize::from(hash == INDIRECT_GATHERS[1])];
+            assert_eq!(tuned.bindings, pack[&key].bindings);
+            assert_ne!(tuned.bytes, pack[&key].bytes);
             assert_eq!(variant.bindings, pack[&key].bindings);
             assert_ne!(variant.bytes, pack[&key].bytes);
             pack.get_mut(&key).unwrap().bytes[20] ^= 1;
             assert!(indirect_pair(&pack, "rt-off-indirect").is_none());
+            assert!(indirect_pair(&pack, "gather-single").is_none());
             pack.get_mut(&key).unwrap().bytes[20] ^= 1;
         }
         let key = (INDIRECT_GATHERS[1].to_owned(), "compute");

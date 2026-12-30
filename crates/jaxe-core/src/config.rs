@@ -191,3 +191,50 @@ fn streaming_defaults_on_and_individual_choices_override_the_group() {
     assert!(!stream_choice(off, on));
     assert!(!stream_choice(Some("invalid".as_ref()), on));
 }
+
+/// Independent, opt-in travel experiments. Keep the selection fixed across
+/// prewarming and play. Unknown names never enable a feature.
+#[derive(Default, Debug)]
+pub struct Driving {
+    pub detail: bool,
+    pub barriers: bool,
+    pub blas: bool,
+    pub history: bool,
+    pub reads: bool,
+    pub radeon: bool,
+    pub trees: bool,
+    pub predict: bool,
+    pub memory: bool,
+}
+
+impl Driving {
+    fn parse(value: &str) -> Self {
+        let has = |name| value.split(',').map(str::trim).any(|s| s == name || s == "all");
+        Self {
+            detail: has("detail"),
+            barriers: has("barriers"),
+            blas: has("blas"),
+            history: has("history"),
+            reads: has("reads"),
+            radeon: has("radeon"),
+            trees: has("trees"),
+            predict: has("predict"),
+            memory: has("memory"),
+        }
+    }
+}
+
+pub fn driving() -> &'static Driving {
+    static OPTIONS: std::sync::OnceLock<Driving> = std::sync::OnceLock::new();
+    OPTIONS.get_or_init(|| Driving::parse(&std::env::var("JAXE_DRIVING_TRIALS").unwrap_or_default()))
+}
+
+#[test]
+fn driving_trials_require_whole_names() {
+    for s in ["", "0", "small", "details"] {
+        assert!(!Driving::parse(s).detail);
+    }
+    let trial = Driving::parse("detail, reads");
+    assert!(trial.detail && trial.reads && !trial.trees);
+    assert!(Driving::parse("all").trees);
+}

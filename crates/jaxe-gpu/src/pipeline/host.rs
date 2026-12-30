@@ -2872,9 +2872,12 @@ fn rt_off_indirect_reaches_both_gather_pipelines() {
         let Some(index) = ids.iter().position(|&x| x == id) else { continue };
         let name = format!("{id}.compute.dxil");
         let base = std::fs::read(pack.join(&name)).unwrap();
-        let expected = if active {
+        let single = jaxe_core::config::driving().radeon;
+        let expected = if active || single {
             let hash = blake3::hash(&base).to_hex();
-            let folder = if std::env::var("JAXE_TEST_EXPECT_WORLD").as_deref() == Ok("1") {
+            let folder = if !active {
+                "gather-single"
+            } else if std::env::var("JAXE_TEST_EXPECT_WORLD").as_deref() == Ok("1") {
                 "rt-off-world"
             } else {
                 "rt-off-indirect"

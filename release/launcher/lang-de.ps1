@@ -349,6 +349,7 @@ tooldesc.Repair Pipelines|Isoliert nur defekte Dateien im Treibercache. \u00dcbe
 msg.repairBusy|Bitte zuerst Spiel und Shader-Compiler schlie\u00dfen.
 msg.repairError|Pr\u00fcfung fehlgeschlagen. Spieldateien und Cache-Ordner pr\u00fcfen.
 msg.repairDone|{0} Pipelines gepr\u00fcft. {1} Eintr\u00e4ge zum Neuaufbau isoliert. {2} \u00fcbersprungen.
+msg.gpuRetry|Die GPU reagierte nicht mehr. Einmal mit 30 FPS ohne Frame-Generierung und Fahrtests starten? Gespeicherte Einstellungen bleiben erhalten.
 msg.playRecovery|Der letzte Start ist fehlgeschlagen. Nur diesmal die letzten funktionierenden Grafikeinstellungen verwenden? Die gespeicherten Einstellungen bleiben erhalten.
 tooldesc.Fix Shaders|Verschiebt bei Grafikfehlern oder Abst\u00fcrzen beim Laden den gesamten Cache in einen Sicherungsordner. Der Neuaufbau kann zus\u00e4tzlichen Speicherplatz belegen.
 msg.shaderReady|Shader-Cache vorbereitet. Das Spiel l\u00e4dt beim Start gespeicherte Pipelines und kann beim Spielen neue kompilieren.

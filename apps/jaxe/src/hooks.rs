@@ -3106,7 +3106,7 @@ extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f
         thresholds.iter().position(|&t| t > x).unwrap_or(n as usize)
     };
     let band = 3u32.saturating_sub(i as u32);
-    band.saturating_sub(jaxe_hle::cardmem::texture_drop_for_band(band))
+    jaxe_hle::cardmem::streaming_band(band)
 }
 
 /// Replaces the title's band choice of streamed textures in the image at
@@ -3180,6 +3180,9 @@ fn settings_fixture(name: &str, pro_detail: bool, test: impl FnOnce(&std::path::
                 cmd.env_remove(k);
             }
         }
+        if name == "hooks::travel_tree_settings_preserve_explicit_picks" && pro_detail {
+            cmd.env("JAXE_DRIVING_TRIALS", "trees");
+        }
         let output = cmd
             .args(["--exact", name])
             .env(CHILD, "1")
@@ -3228,6 +3231,8 @@ fn pro_detail_uses_the_actual_preset_and_keeps_f10_choices() {
                         block[0x619] = 1;
                         let trial = enabled && preset == PS5_PRO_PRESET;
                         let mut expected = block;
+                        // The normal fog grid also sets the title's unclamped flag.
+                        expected[0x5e8] = 1;
                         if trial {
                             expected[0x57c] = 3;
                             expected[0x580] = 3;
@@ -3253,6 +3258,45 @@ fn pro_detail_uses_the_actual_preset_and_keeps_f10_choices() {
                 }
             },
         );
+    }
+}
+
+#[test]
+fn travel_tree_settings_preserve_explicit_picks() {
+    for enabled in [false, true] {
+        settings_fixture("hooks::travel_tree_settings_preserve_explicit_picks", enabled, |file| {
+            for manual in [false, true] {
+                let text = if manual {
+                    "[untested]\ntree_quality = low\nimposter_quality = ultra\nlod_scale = 0.5\n"
+                } else {
+                    "[untested]\n"
+                };
+                std::fs::write(file, text).unwrap();
+                jaxe_hle::settings::load(file.to_owned());
+                let mut block = [0u8; jaxe_game::settings::BLOCK_SIZE];
+                block[0x524..0x528].copy_from_slice(&1f32.to_le_bytes());
+                block[0x5c8] = 1;
+                for _ in 0..2 {
+                    // SAFETY: the whole writable fixture block.
+                    unsafe { jaxe_hle::settings::applying(block.as_mut_ptr()) };
+                    let distance = f32::from_le_bytes(block[0x524..0x528].try_into().unwrap());
+                    let actual = (block[0x5c8], block[0x5d0], distance);
+                    let expected = if manual {
+                        (0, 3, 0.5)
+                    } else if enabled {
+                        (2, 2, 1.5)
+                    } else {
+                        (1, 0, 1.0)
+                    };
+                    assert_eq!(actual, expected);
+                    assert_eq!(
+                        jaxe_hle::settings::applied_object_distance(),
+                        (manual || enabled).then_some(expected.2),
+                    );
+                }
+                assert_eq!(std::fs::read_to_string(file).unwrap(), text);
+            }
+        });
     }
 }
 

@@ -1,6 +1,7 @@
 // Run both real FinalGather kernels against controlled inputs. Requires D3D12
 // SM 6.6 and Wave32. Pass the original fast-cs file and its matched companion.
 // Optionally pass the matching rt-off-world variant as a third file.
+// For a gather optimization, pass base.dxil variant.dxil --same instead.
 // cl /nologo /std:c++17 /EHsc tools/test_rt_off_indirect.cpp d3d12.lib dxgi.lib
 #include <array>
 #include <cmath>
@@ -36,6 +37,7 @@ enum Case { Missing, InvalidDepth, Empty, Bright, NoSky, BlackSky, Shaded, Dista
     Directional, DirectionalBelow, InvalidSky, IndoorWall, NoLayersOdd, Count };
 int main(int argc, char **argv) {
     if (argc != 3 && argc != 4) return 2;
+    const bool same = argc == 4 && !strcmp(argv[3], "--same");
     ComPtr<IDXGIFactory6> dxgi;
     check(CreateDXGIFactory1(IID_PPV_ARGS(&dxgi)));
     ComPtr<IDXGIAdapter1> adapter;
@@ -79,7 +81,8 @@ int main(int argc, char **argv) {
     check(dev->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
     U serial = 0;
     Samples out[3][Count]{};
-    for (U version = 0; version < U(argc - 1); ++version) {
+    std::vector<Plane> baseline(same ? Count * 6 : 0);
+    for (U version = 0; version < (same ? 2u : U(argc - 1)); ++version) {
         std::ifstream stream(argv[version + 1], std::ios::binary);
         std::vector<char> code((std::istreambuf_iterator<char>(stream)), {});
         if (code.empty()) return 2;
@@ -94,11 +97,11 @@ int main(int argc, char **argv) {
             check(dev->CreateCommandAllocator(q.Type, IID_PPV_ARGS(&alloc)));
             check(dev->CreateCommandList(0, q.Type, alloc.Get(), pso.Get(), IID_PPV_ARGS(&cmd)));
             std::vector<ComPtr<ID3D12Resource>> keep;
-            auto resource = [&](D3D12_HEAP_TYPE type, bool uav = false) {
+            auto resource = [&](D3D12_HEAP_TYPE type, bool uav = false, UINT16 levels = 1) {
                 bool tex = type == D3D12_HEAP_TYPE_DEFAULT;
                 D3D12_HEAP_PROPERTIES hp{type};
                 D3D12_RESOURCE_DESC rd{tex ? D3D12_RESOURCE_DIMENSION_TEXTURE2D : D3D12_RESOURCE_DIMENSION_BUFFER,
-                    0, tex ? W : sizeof(Plane), tex ? H : 1, 1, 1, tex ? fmt : DXGI_FORMAT_UNKNOWN, {1, 0},
+                    0, tex ? W : sizeof(Plane), tex ? H : 1, 1, levels, tex ? fmt : DXGI_FORMAT_UNKNOWN, {1, 0},
                     tex ? D3D12_TEXTURE_LAYOUT_UNKNOWN : D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
                     uav ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE};
                 ComPtr<ID3D12Resource> r;
@@ -118,7 +121,7 @@ int main(int argc, char **argv) {
             };
             auto transition = [&](ID3D12Resource *r, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
                 D3D12_RESOURCE_BARRIER b{};
-                b.Transition = {r, 0, before, after};
+                b.Transition = {r, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, before, after};
                 cmd->ResourceBarrier(1, &b);
             };
             auto footprint = [](ID3D12Resource *r) {
@@ -147,10 +150,20 @@ int main(int argc, char **argv) {
             auto texture = [&](U base, U offset, Pixel pixel, bool uav = false) {
                 Plane data;
                 data.fill(pixel);
-                auto tex = resource(D3D12_HEAP_TYPE_DEFAULT, uav);
+                bool atlas = same && !base && offset == 2528;
+                auto tex = resource(D3D12_HEAP_TYPE_DEFAULT, uav, atlas ? 2 : 1);
                 D3D12_TEXTURE_COPY_LOCATION dst{tex};
                 auto src = footprint(upload(data));
                 cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                if (atlas) {
+                    // A distinct second mip exposes a lost fractional sample.
+                    data.fill({.125f, .25f, .5f});
+                    dst.SubresourceIndex = 1;
+                    src = footprint(upload(data));
+                    src.PlacedFootprint.Footprint.Width = W / 2;
+                    src.PlacedFootprint.Footprint.Height = H / 2;
+                    cmd->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                }
                 transition(tex, D3D12_RESOURCE_STATE_COPY_DEST, uav ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
                     : D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
                 if (uav) dev->CreateUnorderedAccessView(tex, nullptr, nullptr, bind(base, offset));
@@ -192,6 +205,8 @@ int main(int argc, char **argv) {
             }
             main[44/4] = c == Packed;
             main[128/4] = main[224/4] = main[228/4] = main[232/4] = main[236/4] = f(1);
+            // With roughness .4, scale 1.25 gives log2(1.6) instead of zero.
+            if (same && c == JustBelow) main[260/4] = f(1.25f);
             main[420/4] = f(c == Distant ? 1.f : 0.f);
             main[436/4] = f(c == Indoor || c == IndoorWall ? 0.f : 1.f);
             main[500/4] = c == InvalidDepth || c == Empty || lit || c == DisabledSpec;
@@ -249,6 +264,14 @@ int main(int argc, char **argv) {
                 void *p;
                 check(reads[i]->Map(0, nullptr, &p));
                 o[i] = static_cast<Pixel *>(p)[(i == 5 ? 4 : 8) * (W+1)];
+                if (same) {
+                    auto &plane = baseline[c * 6 + i];
+                    if (!version) memcpy(&plane, p, sizeof(Plane));
+                    else if (memcmp(&plane, p, sizeof(Plane))) {
+                        fprintf(stderr, "mismatch case=%u output=%u\n", c, i);
+                        return 1;
+                    }
+                }
                 reads[i]->Unmap(0, nullptr);
             }
             printf("variant=%u case=%u diff=%.7f,%.7f,%.7f spec=%.4f,%.4f meta=%x packed=%x half=%x\n",
@@ -260,6 +283,12 @@ int main(int argc, char **argv) {
     auto expect = [&](bool ok, const char *why) {
         if (!ok) { fprintf(stderr, "FAILED %s\n", why); ++failures; }
     };
+    if (same) {
+        expect(a[Bright][2].r > 0 && a[JustBelow][2].r > 0, "reflection sample exercised");
+        expect(a[JustBelow][2].r < a[Bright][2].r, "fractional LOD sampled second mip");
+        if (!failures) printf("Matched %u cases x 6 output planes\n", U(Count));
+        return failures != 0;
+    }
     float nearValue = b[Missing][3].r;
     expect(a[Missing][3].r == 0 && nearValue > 0 && nearValue < .05f, "near sky deficit");
     expect(std::abs(b[Missing][3].b * 3 - nearValue) < .00001f, "sky color");
