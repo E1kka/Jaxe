@@ -117,7 +117,12 @@ fn level_bias(first: f32, second: f32) -> f32 {
 /// minimum and maximum LOD, LOD bias, secondary bias, anisotropy, its bias
 /// and threshold, comparison, border color, then tuning words.
 pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
+    describe(words, upscaler_bias(), false)
+}
+
+fn describe(words: &[u32; 27], secondary: bool, road: bool) -> D3D12_SAMPLER_DESC {
     let f = |i: usize| f32::from_bits(words[i]);
+    let extra = if secondary { f(12) } else { 0.0 };
     Fields {
         mag: words[1],
         min: words[2],
@@ -128,12 +133,35 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
         max_lod: f(10),
         // The second word (the upscaler's bias) only with `JAXE_UPSCALER_BIAS=1`: at -1.6 it
         // left skin and wet materials glossy; the reference build samples without it too.
-        bias: level_bias(f(11), if upscaler_bias() { f(12) } else { 0.0 }),
+        bias: level_bias(f(11), if road { extra.max(0.0) } else { extra }),
         anisotropy: words[13],
         compare: words[16],
         border: [f(17), f(18), f(19), f(20)],
     }
     .host()
+}
+
+// Road-only sampling follows Prosecco's dedicated sampler approach for
+// the four layers identified by Vodka #4431 and #5267. The neutral host
+// word (0) selects the original sampler in jaxe-shader's opt/road.rs.
+// Keep 2047, the out-of-range clamp target, as the normal fallback.
+pub(crate) const ROAD_SOURCE: u32 = 75;
+pub(crate) const ROAD_SLOT: u32 = 2046;
+pub(crate) const ROAD_WORD: u32 = 0x10a;
+
+pub(crate) fn protect_road() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        upscaler_bias() && std::env::var("JAXE_ROAD_GRADIENTS").as_deref() == Ok("protected")
+    });
+    *ENABLED
+}
+
+pub(crate) fn road_slot(count: u32) -> Option<u32> {
+    (count > ROAD_SOURCE && count <= ROAD_SLOT).then_some(ROAD_SLOT)
+}
+
+pub(crate) fn road_normals(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
+    describe(words, upscaler_bias(), true)
 }
 
 #[cfg(test)]
@@ -146,6 +174,25 @@ mod tests {
         words[11] = first.to_bits();
         words[12] = second.to_bits();
         words
+    }
+
+    #[test]
+    fn road_normals_keep_the_primary_and_only_remove_extra_sharpening() {
+        for extra in [-2.0, -1.58, -1.0, 0.0, 0.5, f32::NAN] {
+            let words = described(0.25, extra);
+            let mut plain = super::describe(&words, true, false);
+            let protected = super::describe(&words, true, true);
+            assert_eq!(plain.MipLODBias, level_bias(0.25, extra));
+            plain.MipLODBias = 0.25 + extra.max(0.0);
+            assert_eq!(protected, plain);
+            assert_eq!(super::describe(&words, false, true).MipLODBias, 0.25);
+        }
+        for count in [0, 75, 2047, 2048] {
+            assert_eq!(super::road_slot(count), None);
+        }
+        for count in [76, 128, 2046] {
+            assert_eq!(super::road_slot(count), Some(2046));
+        }
     }
 
     #[test]

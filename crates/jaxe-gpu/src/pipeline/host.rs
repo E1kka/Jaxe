@@ -9,9 +9,13 @@ pub(crate) mod ret_b;
 pub(crate) mod waxman;
 
 #[cfg(test)]
+mod depth_tests;
+#[cfg(test)]
 mod fog_tests;
 #[cfg(test)]
 mod rdna1_tests;
+#[cfg(test)]
+mod road_tests;
 
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
@@ -42,6 +46,8 @@ pub(crate) struct GraphicsState {
     pub(crate) topology: D3D12_PRIMITIVE_TOPOLOGY_TYPE,
     pub(crate) targets: D3D12_RT_FORMAT_ARRAY,
     depth_format: DXGI_FORMAT,
+    // Preserve the original precision even when the host format is D24.
+    promoted_depth: bool,
     samples: DXGI_SAMPLE_DESC,
 }
 
@@ -93,6 +99,7 @@ impl Default for GraphicsState {
             topology: D3D12_PRIMITIVE_TOPOLOGY_TYPE_UNDEFINED,
             targets: D3D12_RT_FORMAT_ARRAY::default(),
             depth_format: DXGI_FORMAT_UNKNOWN,
+            promoted_depth: false,
             samples: DXGI_SAMPLE_DESC {
                 Count: 1,
                 Quality: 0,
@@ -401,6 +408,7 @@ impl GraphicsState {
                 16 => {
                     let f = data.cast::<u32>().read_unaligned();
                     self.depth_format = DXGI_FORMAT(crate::resource::pc_format(f) as i32);
+                    self.promoted_depth = f == 118;
                 }
                 17 => self.samples = data.cast::<DXGI_SAMPLE_DESC>().read_unaligned(),
                 _ => return false,
@@ -409,10 +417,26 @@ impl GraphicsState {
         true
     }
 
+    /// Beer and LARP More Better identified the shadow bias mismatch.
+    /// One 16-bit UNORM step spans about 256 steps on the 24-bit host.
+    /// Keep the original descriptor intact across stream order and PSO retries.
+    fn raster_for_host(&self) -> D3D12_RASTERIZER_DESC {
+        let mut raster = self.rasterizer;
+        if self.promoted_depth && raster.DepthBias != 0 {
+            static ENABLED: LazyLock<bool> = LazyLock::new(|| {
+                std::env::var("JAXE_D16_BIAS").is_ok_and(|v| v.trim() == "1")
+            });
+            if *ENABLED {
+                raster.DepthBias = raster.DepthBias.saturating_mul(1 << (24 - 16));
+            }
+        }
+        raster
+    }
+
     /// Only migrate biased shadows in the depth formats checked against static rendering
     /// (ported from a fork of this layer, GPL-3.0-or-later). The common zero-bias path keeps its existing cache entry.
     fn host_raster(&self, dynamic_bias: bool) -> (D3D12_RASTERIZER_DESC, Option<[f32; 3]>) {
-        let r = self.rasterizer;
+        let r = self.raster_for_host();
         let bias = [r.DepthBias as f32, r.DepthBiasClamp, r.SlopeScaledDepthBias];
         if dynamic_bias
             && matches!(
@@ -440,7 +464,7 @@ impl GraphicsState {
     /// Everything the state holds, as text: part of a pipeline's name in
     /// its blob on disk and of the key a title pipeline has across runs.
     pub(crate) fn describe(&self) -> String {
-        self.describe_raster(self.rasterizer)
+        self.describe_raster(self.raster_for_host())
     }
 
     fn describe_raster(&self, raster: D3D12_RASTERIZER_DESC) -> String {

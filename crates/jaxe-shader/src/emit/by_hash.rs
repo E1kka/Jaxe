@@ -1200,6 +1200,9 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         any = true;
     }
     if road_gradients(h) {
+        if protected_road() {
+            f.0.update(b"road-protected-sampler-v1");
+        }
         f.0.update(b"road-normal-gradients-v1");
         f.0.update(include_bytes!("bitcode/opt/road.rs"));
         any = true;
@@ -1390,11 +1393,19 @@ mod tests {
     }
 }
 
+pub(super) fn protected_road() -> bool {
+    static PROTECTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var("JAXE_ROAD_GRADIENTS").as_deref() == Ok("protected")
+    });
+    *PROTECTED
+}
+
 pub(super) fn road_gradients(hash: u64) -> bool {
     static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         std::env::var("JAXE_ROAD_GRADIENTS").as_deref() != Ok("0")
     });
-    hash == 0xd4f7_cbbb_f181_e452 && super::lower::host_is_amd_vendor() && *ENABLED
+    hash == 0xd4f7_cbbb_f181_e452
+        && (protected_road() || (super::lower::host_is_amd_vendor() && *ENABLED))
 }
 
 #[test]

@@ -40,6 +40,23 @@ Check frame times, memory pressure, texture arrival and motion artifacts.
 The [Vodka quality preset](https://git.gtahub.st/github/git.vodka.build--skuza--vodka/src/tag/v0.9.1/CHANGELOG.md)
 motivated this comparison. Its costs and image quality in Jaxe are unverified.
 
+## Headlights on concrete
+
+For the road trial set both options before starting Jaxe and restart after changing them.
+
+```text
+JAXE_UPSCALER_BIAS=1
+JAXE_ROAD_GRADIENTS=protected
+```
+
+The first switch enables the upscaler's texture bias across materials. It can sharpen other surfaces and increase shimmer or gloss. The second keeps the four concrete normal maps from receiving extra sharpening. It calculates texture gradients before the material branches, keeps the primary bias and leaves colour, masks and detail on their original sampler. The original sampler is also the fallback when the heap has no spare slot. A replacement pixel shader controls its own sampling.
+
+Compare the defaults, bias alone and both settings on the same dry bridge at night. Park under a streetlamp, move slowly and stop again. Look for repeating curved bands, dark specks, softened markings and crawling reflections. Check asphalt, wet surfaces and skin separately. Remove both entries and restart to restore the previous defaults. The existing `JAXE_ROAD_GRADIENTS=0` override still disables the road pass.
+
+For a separate shadow check, `JAXE_D16_BIAS=1` rescales nonzero constant depth bias when hosting 16-bit depth with stencil in 24 bits. Native depth formats, slope and clamp stay unchanged. Compare contact shadows on several surfaces and check for visible gaps between objects and their shadows. Remove this switch and restart to restore the original bias.
+
+The road trial draws on the [Vodka bridge report](https://git.gtahub.st/github/skuza-oss--vodka/issues/4431) and [Prosecco's separate road sampler](https://git.gtahub.st/prosseco/Prosecco/releases/tag/v7.5.0). [LARP More Better](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.8.1) credits Beer for the shadow correction.
+
 ## Offline route analysis
 
 Run `python -B tools/flyby_legs.py CAPTURE legs.csv` with Python 3.11 or later. Use a completed one-lap, constant-speed, detached six-waypoint route. The capture directory must contain `tp-log.txt`, `foreground.csv` with `unix,active` samples, `logs/engine.log` and exactly one `logs/perf-*.csv` with per-frame `present_us` intervals. The output path must be new.
