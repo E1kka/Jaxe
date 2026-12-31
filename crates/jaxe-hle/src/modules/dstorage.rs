@@ -2429,7 +2429,7 @@ mod queue_tests {
                 shifted: false,
                 content: None,
             });
-            let at = mips::read_into(handle, 0, size);
+            let at = mips::read_into(handle, 0, size).unwrap();
             mips::issued(handle);
             (handle, at)
         };
@@ -2512,7 +2512,7 @@ mod queue_tests {
             shifted: false,
             content: None,
         });
-        let at = mips::read_into(handle, 0, 32);
+        let at = mips::read_into(handle, 0, 32).unwrap();
         mips::issued(handle);
         let hold = mips::destination(at as usize, 32);
         let r = Request {
