@@ -205,6 +205,7 @@ mod switches_tests {
     const KEYED_PER_PROGRAM: &[&str] = &[
         "JAXE_AMD_LOD_FIX",
         "JAXE_BLOOM_PRECISION",
+        "JAXE_FOCUSED_FLARES",
         "JAXE_FOG_FIX",
         "JAXE_FOG_TILE_BOUNDS",
         "JAXE_GI_REFLECT_FIX",
@@ -221,6 +222,7 @@ mod switches_tests {
         "JAXE_ROAD_GRADIENTS",
         "JAXE_RX6000_GLASS_OPT",
         "JAXE_RX6000_QUAD_EDGES",
+        "JAXE_SOFT_BLOOM",
         "JAXE_SOLID_CABLES",
         "JAXE_STARBURST",
         "JAXE_TINTED_GLASS_FIX",
