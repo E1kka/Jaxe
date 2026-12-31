@@ -3098,8 +3098,8 @@ function Remove-BundledScripts {
 }
 
 # VISE (MIT; github.com/letilav0/VISE): the mod menu (Insert) and a script extender for Luau mods. Fetched once
-# from its release (pinned, hash-checked) into vise\, not shipped. It loads as the xinput1_4.dll proxy beside the exe,
-# so it is in bin\ only while the option is on; its own keyboard layer (vise-mnk) and sample plugin stay out (jaxe maps
+# from its release (pinned, hash-checked) into vise\, not shipped. Both drivers share the xinput1_4.dll proxy in bin\.
+# Deploy it only while the option is on. The VISE keyboard layer (vise-mnk) and sample plugin stay out (Jaxe maps
 # the keyboard). Luau mods go in bin\scripts (Tools > Open VISE Scripts Folder). Measured: no frame-time spikes where
 # the menu it replaced had them.
 # The Play click runs on the window's own thread, so every network step of it runs in a background runspace that the
@@ -5986,6 +5986,11 @@ function Start-Game($s, $hw, [string]$TuneInput, [switch]$Review, [switch]$Repla
     $l = Get-Launch $hw $s -ForGame:(!$TuneInput -and !$s.Contains('_Bench')) -Menus @{ Vise = $viseDeployed; Kerosene = $keroInstalled }
     try { $driverEngine = Initialize-DriverEngine $s $Exe $l.DriverAdapter }
     catch { if ($NoGui) { throw }; Show-Msg $_.Exception.Message 'OK' 'Error' | Out-Null; return }
+    # DX12 imports the proxy beside jaxe.exe. RADV runs one directory lower.
+    # Request the shared proxy only for this Play, after Set-Vise verified it.
+    if ($driverEngine -ne $Exe -and $viseDeployed -and $s.Multiplayer -ne 'On' -and !$TuneInput -and !$s.Contains('_Bench')) {
+        $l.Cmd += '--radv-vise'
+    }
     if ($plan -and !$TuneInput -and !$s.Contains('_Bench')) { $l.Env.JAXE_PLAY_ENTRY = '1' }
     $l.Env.Remove('JAXE_SAVE_IDENTITIES')
     if ($script:IdentityHome -and !$TuneInput -and !$s.Contains('_Bench') -and !$l.Env.JAXE_DATA_DIR) {
