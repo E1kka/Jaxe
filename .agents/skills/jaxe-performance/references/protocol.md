@@ -1,5 +1,11 @@
 # Jaxe performance protocol
 
+## Standard benchmark
+
+Use [the VIrage workflow](../../../../docs/virage.md) for gameplay timing. Resolve the latest stable package for every new series and retain its verified identity. Compare like-for-like passes and keep every attempt, including failures. Match the private cache, prewarm, settings, engine and profile controls below. The headless benchmark can enter its own scene without loading a save. Record this distinction. Disable Jaxe's camera driver during VIrage runs.
+
+The short downtown run is the routine comparison. Use the full reference track for release or cross-project coverage and high-speed streaming. Preserve individual passes and separate native engine intervals from presentation intervals. Keep the existing repetition, stability, visual and regression requirements. Use the built-in drive section and its checker only for a specifically requested drive, a targeted diagnosis, or review of archived drive evidence. Never use its five-second exclusion for a full-motion hitch count.
+
 ## Uncapped game tests
 
 Run every live game test uncapped unless the user explicitly requests a cap. This includes reproductions, smoke tests, visual checks, warmups and every measured arm. Use an isolated test profile and leave the player's settings unchanged.

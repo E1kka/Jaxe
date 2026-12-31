@@ -1750,6 +1750,7 @@ pub(crate) fn trim_empty_heaps_over_budget(now: u64) {
     if regular {
         LAST.store(now, Ordering::Relaxed);
     }
+    crate::pieces::trim_unused_mappings();
     let idle = if f.used > f.budget || level >= 3 { 0 } else { 1000 };
     let (heaps, bytes) = crate::heaps::trim_empty(now, regular.then_some(idle), urgent);
     crate::cardmem::auto::released(bytes);
