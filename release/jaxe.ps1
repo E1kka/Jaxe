@@ -671,12 +671,13 @@ function Get-UserSwitches([string]$value) {
 # Pin profile reads and writes to the launcher's script scope.
 function Load-Settings {
     $s = [ordered]@{}; foreach ($k in $Defaults.Keys) { $s[$k] = $Defaults[$k] }
+    $script:savedPicks = @{}
     if (Test-Path -LiteralPath $script:Ini) {
         # Existing Profile and Monitor picks must keep their original meaning.
         $s.ProfileRules = 'Classic'
         $s.LensDefaults = ''
         Get-Content -LiteralPath $script:Ini | Where-Object { $_ -match '^(\w+)=(.*)$' } | ForEach-Object {
-            if ($s.Contains($Matches[1])) { $s[$Matches[1]] = $Matches[2] }
+            if ($s.Contains($Matches[1])) { $s[$Matches[1]] = $script:savedPicks[$Matches[1]] = $Matches[2] }
         }
         if ($s.ProfileRules -ne 'Updated') { $s.ProfileRules = 'Classic' }
         # The old launcher saved Native even when the player never opened
@@ -755,7 +756,19 @@ function Save-Settings($s) {
             $script:xt.Text = $s.Extra
         }
     }
+    # F10 > Restart the game saves its picks from a second launcher while this
+    # window stays open. Take them too, unless this window has its own edit.
+    if ($form -and [IO.File]::Exists($script:Ini)) {
+        foreach ($line in [IO.File]::ReadAllLines($script:Ini)) {
+            if ($line -notmatch '^(\w+)=(.*)$') { continue }
+            $k = $Matches[1]; $v = $Matches[2]; $last = $script:savedPicks[$k]
+            if ($v -ceq $last -or "$($s[$k])" -cne $last -or !($choices.Contains($k) -or $k -eq 'Ultrawide')) { continue }
+            $s[$k] = $v
+            Set-Val $(if ($k -eq 'Ultrawide') { 'Resolution' } else { $k })
+        }
+    }
     $s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -LiteralPath $script:Ini -Encoding UTF8
+    $script:savedPicks = @{}; foreach ($k in $s.Keys) { $script:savedPicks[$k] = "$($s[$k])" }
     if ($form) { $script:savedExtra = $s.Extra }
 }
 
@@ -2997,6 +3010,13 @@ function Set-GameSettings($game, [switch]$TuneStep, $SettingsRoot = $DataRoot, [
             $same = if ($wrote.ContainsKey("pick_$d")) { $s[$d] -eq $wrote["pick_$d"] }
                 else { $s[$d] -eq 'Profile' -or $game[$k] -eq $wrote[$k] }
             $take = $same -and $inFile -ne $wrote[$k] -and $inFile -ne 'Profile'
+        }
+        # A start without the window (F10 > Restart the game) does not know every Detail row. Keep the edit, and the
+        # preset's value in the stamp, so the next Play from the window can take it.
+        if ($take -and !$TuneStep -and $inFile -and $inFile -ne 'default' -and $s.Contains($d) -and !$choices.ContainsKey($d)) {
+            $presetValues[$k] = $game[$k]
+            $game[$k] = $inFile
+            continue
         }
         if (-not $TuneStep -and $null -ne $inFile -and $take -and $s.Contains($d) -and $choices.ContainsKey($d) -and @($choices[$d] | Where-Object { (Remove-Star $_) -eq $inFile }).Count -gt 0) {
             $s[$d] = @($choices[$d] | Where-Object { (Remove-Star $_) -eq $inFile })[0]; $game[$k] = $inFile; $taken = $true
