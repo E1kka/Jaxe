@@ -741,6 +741,44 @@ try {
         function Update-PlayPackages {}
         function Get-Xess { $true }
         function Get-Anr { $true }
+        & {
+            $s = @{} + $s
+            $s.Upscaler = 'ANR RR (Experimental)'
+            $s.FrameGen = 'ANR 6x (Native)'
+            $s.Taa = 'Default'
+            $s.AmdNrEnabled = 'On'
+            $s.Multiplayer = 'Off'
+            $expected = Get-Launch $hw $s
+            if ($expected.Env.JAXE_ANR -ne 'rr' -or $expected.Env.JAXE_FRAME_GENERATOR -ne 'anr' -or
+                $expected.AmdNr -or $expected.Opti) { throw 'ANR did not win the explicit selection' }
+            foreach ($guard in 'Multiplayer','_Bench') {
+                $limited = $s.Clone()
+                $limited[$guard] = 'On'
+                $blocked = Get-Launch $hw $limited
+                if ($blocked.Env.JAXE_ANR -or $blocked.Env.JAXE_FRAME_GENERATOR -eq 'anr') { throw "ANR escaped $guard" }
+            }
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr' -or 'game: frame_generation = off' -notin $runs[-1]) {
+                throw 'Missing SDK did not fall back'
+            }
+            [void][IO.Directory]::CreateDirectory("$Bin\anr\programs")
+            [IO.File]::WriteAllText("$Bin\anr\path_table.json", '{}')
+            [IO.File]::WriteAllText("$Bin\anr\anr.dll", 'inert fixture')
+            $hashFile = ${function:Get-Sha256}
+            function Get-Sha256($path) {
+                if ($path -eq "$Bin\anr\anr.dll") { return '0e0ced1f3478ab19bc9285a57acace6ef1be29283011ecec486aac61e0a1b6f8' }
+                & $hashFile $path
+            }
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -ne 'rr' -or $env:JAXE_FRAME_GENERATOR -ne 'anr' -or $env:JAXE_FRAME_GENERATION -ne '6x' -or
+                'game: frame_gen = default' -notin $runs[-1]) { throw 'ANR did not reach the child settings' }
+            $s.Upscaler = 'FSR'
+            $s.FrameGen = 'Off'
+            $s.AmdNrEnabled = 'Off'
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr') { throw 'Native ANR persisted after deselection' }
+            'PASS native ANR Play, missing SDK, offline guards and stock fallback'
+        }
         $s.Upscaler = 'DittoSR (Experimental)'
         $s.FsrVersion = '4.1 (FSR 4)'
         $s.UpscaleQuality = 'Balanced'

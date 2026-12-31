@@ -1,0 +1,350 @@
+//! Optional native Apex Neural Rendering on Jaxe's D3D12 lists.
+pub(crate) mod abi;
+pub(crate) mod guides;
+mod sdk;
+
+use crate::host::HostList;
+use abi::*;
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicU32, Ordering::Relaxed},
+};
+use windows::{Win32::Graphics::Direct3D12::*, core::Interface};
+
+static ACTIVE: AtomicU32 = AtomicU32::new(0);
+pub(crate) fn active() -> Option<&'static str> {
+    match ACTIVE.load(Relaxed) {
+        SR => Some("ANR SR"),
+        RR => Some("ANR RR"),
+        _ => None,
+    }
+}
+
+pub(crate) fn requested() -> u32 {
+    static MODE: OnceLock<u32> = OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("JAXE_ANR").as_deref() {
+        Ok("sr") => SR,
+        Ok("rr") => RR,
+        _ => 0,
+    })
+}
+
+pub(crate) fn available() -> bool {
+    sdk::api().is_some()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Key {
+    kind: u32,
+    render: [u32; 2],
+    output: [u32; 2],
+    flags: u32,
+}
+impl Key {
+    fn desc(self) -> CreateDesc {
+        CreateDesc {
+            size: size_of::<CreateDesc>() as u32,
+            kind: self.kind,
+            render: self.render,
+            output: self.output,
+            flags: self.flags,
+            quality: if self.render == self.output { 5 } else { 6 },
+            planes: [0.1, 10000.0],
+            nits: 80.,
+            max_frames: 5,
+            cut_angle: 45.,
+            ..Default::default()
+        }
+    }
+}
+
+type Provider = &'static std::sync::Mutex<sdk::Api>;
+pub(crate) struct Feature {
+    handle: usize,
+    provider: Provider,
+}
+impl Drop for Feature {
+    fn drop(&mut self) {
+        let api = self.provider.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: the last GPU submission retaining this feature retired.
+        unsafe {
+            (api.destroy)(api.ctx, self.handle);
+        }
+    }
+}
+impl Feature {
+    fn create(provider: Provider, desc: &CreateDesc) -> Option<Self> {
+        let mut handle = 0;
+        let api = provider.lock().unwrap_or_else(|e| e.into_inner());
+        // SAFETY: active context, matching descriptor and exclusive output.
+        let code = unsafe { (api.create)(api.ctx, desc, &mut handle) };
+        if code != 0 || handle == 0 {
+            tracing::warn!(code, kind = desc.kind, "ANR creation failed");
+            return None;
+        }
+        tracing::info!(kind=desc.kind,render=?desc.render,output=?desc.output,"ANR feature created");
+        Some(Self { handle, provider })
+    }
+
+    pub(crate) fn generator(
+        render: [u32; 2],
+        picture: (u32, u32, i32),
+        flags: u32,
+        transfer: u32,
+    ) -> Option<Self> {
+        let key = Key {
+            kind: FG,
+            render,
+            output: [picture.0, picture.1],
+            flags,
+        };
+        Self::create(
+            sdk::api()?,
+            &CreateDesc {
+                format: picture.2 as u32,
+                transfer,
+                ..key.desc()
+            },
+        )
+    }
+
+    pub(crate) fn generate(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        mut frame: Fg,
+        outputs: &[ID3D12Resource],
+    ) -> Result<bool, String> {
+        let api = self.provider.lock().unwrap_or_else(|e| e.into_inner());
+        frame.size = size_of::<Fg>() as u32;
+        frame.count = outputs.len() as u32;
+        phases(&mut frame, |f| {
+            f.interpolated = Texture::new(&outputs[(f.index - 1) as usize], 8);
+            // SAFETY: presentation retains the resources and feature through its fence.
+            unsafe { (api.fg)(api.ctx, self.handle, list.as_raw() as usize, f) }
+        })
+    }
+}
+
+// One real frame advances history once. ANR indexes the generated phases from 1.
+fn phases(frame: &mut Fg, mut eval: impl FnMut(&mut Fg) -> i32) -> Result<bool, String> {
+    if !(1..=5).contains(&frame.count) {
+        return Err("invalid ANR frame count".into());
+    }
+    let mut disabled = 0;
+    for index in 1..=frame.count {
+        frame.index = index;
+        frame.disabled = &mut disabled;
+        let code = eval(frame);
+        frame.disabled = std::ptr::null_mut();
+        if code != 0 {
+            return Err(format!("anrEvaluateFg returned {code}"));
+        }
+        if disabled != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[derive(Default)]
+struct Slot {
+    feature: Option<Arc<Feature>>,
+    key: Option<Key>,
+}
+
+#[derive(Default)]
+pub(crate) struct Upscaler {
+    sr: Slot,
+    rr: Slot,
+    last: u32,
+}
+
+pub(crate) struct Frame<'a> {
+    pub textures: [Option<&'a ID3D12Resource>; 7],
+    pub states: [u32; 7],
+    pub render: [u32; 2],
+    pub output: [u32; 2],
+    pub flags: u32,
+    pub planes: [f32; 2],
+    pub fov: f32,
+    pub jitter: [f32; 2],
+    pub scale: [f32; 2],
+    pub pre_exposure: f32,
+    pub reset: bool,
+}
+
+fn flags(ffx: u32, auto: bool) -> u32 {
+    // The FFX bit denotes display-resolution vectors. ANR uses low resolution.
+    ((ffx & 31) ^ 2) | if auto { 64 } else { 0 }
+}
+
+impl Upscaler {
+    pub(crate) fn record(&mut self, list: &HostList, frame: Frame) -> (bool, bool) {
+        let previous = self.last;
+        self.last = self.evaluate(list, frame).unwrap_or(0);
+        ACTIVE.store(self.last, Relaxed);
+        (self.last != 0, previous != self.last)
+    }
+
+    fn evaluate(&mut self, list: &HostList, f: Frame) -> Option<u32> {
+        let api = sdk::api()?;
+        let depth = f.textures[1]?;
+        let guides = if requested() == RR {
+            guides::take(list, depth, f.render).zip(crate::dlssfg::anr_camera(
+                f.planes,
+                f.fov,
+                f.flags & 8 != 0,
+            ))
+        } else {
+            None
+        };
+        if requested() == RR && guides.is_none() {
+            static WARN: std::sync::Once = std::sync::Once::new();
+            WARN.call_once(|| {
+                tracing::info!("ANR RR missing matching scene guides or camera, trying SR")
+            });
+        }
+        self.dispatch(api, list, f, guides)
+    }
+
+    fn dispatch(
+        &mut self,
+        api: Provider,
+        list: &HostList,
+        f: Frame,
+        guides: Option<(Arc<guides::Guides>, (Matrix, Matrix))>,
+    ) -> Option<u32> {
+        let flags = flags(
+            f.flags,
+            f.textures[3].is_none() || f.flags & crate::ffx::AUTO_EXPOSURE != 0,
+        );
+        let texture = |i: usize| {
+            f.textures[i]
+                .map(|r| Texture::new(r, f.states[i]))
+                .unwrap_or_default()
+        };
+        let base = |kind| Sr {
+            size: size_of::<Sr>() as u32,
+            color: texture(0),
+            depth: texture(1),
+            motion: texture(2),
+            output: texture(6),
+            exposure: texture(3),
+            reactive: texture(4),
+            transparency: texture(5),
+            render: f.render,
+            jitter: f.jitter,
+            scale: f.scale,
+            pre_exposure: f.pre_exposure,
+            exposure_scale: 1.,
+            planes: [f.planes[0].min(f.planes[1]), f.planes[0].max(f.planes[1])],
+            reset: u32::from(f.reset || self.last != kind),
+            ..Default::default()
+        };
+        let cmd = list.list.as_raw() as usize;
+        for kind in [RR, SR] {
+            if kind == RR && guides.is_none() {
+                continue;
+            }
+            let slot = if kind == RR {
+                &mut self.rr
+            } else {
+                &mut self.sr
+            };
+            let key = Key {
+                kind,
+                render: f.render,
+                output: f.output,
+                flags: flags | if kind == RR { 1 << 13 } else { 0 },
+            };
+            let new = slot.key != Some(key);
+            if new {
+                slot.feature = Feature::create(api, &key.desc()).map(Arc::new);
+                slot.key = Some(key);
+            }
+            let Some(feature) = slot.feature.as_ref() else {
+                continue;
+            };
+            list.hold(Box::new(feature.clone()));
+            let mut sr = base(kind);
+            sr.reset |= u32::from(new);
+            let api = api.lock().unwrap_or_else(|e| e.into_inner());
+            // SAFETY: on the upscaler's open list with its prepared states.
+            // Both the title resources and any converted guides are retained.
+            let code = if let Some((g, (view, projection))) = guides.as_ref().filter(|_| kind == RR)
+            {
+                let [diffuse, specular, normals, distance] = g.textures();
+                let rr = Rr {
+                    size: size_of::<Rr>() as u32,
+                    base: sr,
+                    diffuse,
+                    specular,
+                    normals,
+                    distance,
+                    packed: 1,
+                    has_view: 1,
+                    view: *view,
+                    has_projection: 1,
+                    projection: *projection,
+                    ..Default::default()
+                };
+                list.hold(Box::new(g.clone()));
+                unsafe { (api.rr)(api.ctx, feature.handle, cmd, &rr) }
+            } else {
+                unsafe { (api.sr)(api.ctx, feature.handle, cmd, &sr) }
+            };
+            drop(api);
+            if code == 0 {
+                return Some(kind);
+            }
+            tracing::warn!(
+                code,
+                kind,
+                "ANR evaluation failed, disabling this configuration"
+            );
+            slot.feature = None;
+        }
+        None
+    }
+}
+
+#[test]
+fn phases_honor_scene_cuts_and_stop_on_failures() {
+    let mut frame = Fg {
+        count: 5,
+        ..Default::default()
+    };
+    let mut seen = Vec::new();
+    assert_eq!(
+        phases(&mut frame, |f| {
+            seen.push(f.index);
+            0
+        }),
+        Ok(true)
+    );
+    assert_eq!(seen, [1, 2, 3, 4, 5]);
+    assert_eq!(
+        phases(&mut frame, |f| {
+            unsafe { *f.disabled = 1 };
+            0
+        }),
+        Ok(false)
+    );
+    assert_eq!(frame.index, 1);
+    assert!(phases(&mut frame, |_| -1).is_err());
+    frame.count = 6;
+    assert!(phases(&mut frame, |_| panic!()).is_err());
+}
+
+#[test]
+fn native_resolution_and_motion_conventions() {
+    let key = Key {
+        kind: SR,
+        render: [1920, 1080],
+        output: [1920, 1080],
+        flags: flags(13, true),
+    };
+    assert_eq!(key.desc().quality, 5);
+    assert_eq!(key.desc().flags, 79);
+    assert_eq!(flags(2, false), 0);
+}

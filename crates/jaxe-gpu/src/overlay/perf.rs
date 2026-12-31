@@ -524,6 +524,9 @@ mod sampler {
                 format!("XESS {}", crate::xess::version().unwrap_or_default()),
                 active,
             ),
+            (crate::dlss::FSR, _) if crate::anr::active().is_some() => {
+                (crate::anr::active().unwrap_or("FSR").to_owned(), active)
+            }
             (crate::dlss::FSR, _) if variant == "noexcuse" => {
                 if loaded {
                     ("NOEXCUSE-SR LOADED".to_owned(), active)
@@ -581,6 +584,7 @@ mod sampler {
                     None => (format!("XESS FG WAITING{via}"), Tone::Dim),
                 }
             }
+            Some(Generator::Anr) if each > 0 => (format!("ANR {}X", each + 1), active),
             Some(Generator::Dlss) if each > 0 => {
                 let label = match route {
                     "anr" if loaded => "ANR OPTISCALER".to_owned(),

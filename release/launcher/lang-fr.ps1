@@ -217,6 +217,15 @@ help.Upscaler|Profil et FSR utilisent la version standard de FSR. Vous pouvez ch
 help.DittoSR|DittoSR n\u00e9cessite la DLL 0.7.1 s\u00e9par\u00e9e et le jeu hors ligne.
 opt.FSR 4.1.2 Lite (Experimental)|FSR 4.1.2 Lite (Exp\xe9rimental)
 opt.DittoSR (Experimental)|DittoSR (Exp\xe9rimental)
+help.NativeAnr|Hors ligne uniquement. Copiez le contenu de bin du SDK Windows 0.2.1 dans bin/anr. SR augmente la r\xe9solution. RR reconstruit aussi les reflets si les donn\xe9es sont disponibles.
+msg.anrUnavailable|ANR natif ignor\xe9. V\xe9rifiez le SDK 0.2.1 dans bin/anr et d\xe9sactivez les proxys.
+opt.ANR 2x (Native)|ANR 2x (Natif)
+opt.ANR 3x (Native)|ANR 3x (Natif)
+opt.ANR 4x (Native)|ANR 4x (Natif)
+opt.ANR 5x (Native)|ANR 5x (Natif)
+opt.ANR 6x (Native)|ANR 6x (Natif)
+opt.ANR SR (Experimental)|ANR SR (Exp\xe9rimental)
+opt.ANR RR (Experimental)|ANR RR (Exp\xe9rimental)
 msg.dittoUnavailable|DittoSR indisponible. V\u00e9rifiez la DLL 0.7.1 et toute installation manuelle d\u2019OptiScaler.
 help.UpscaleQuality|\u00c9chelle de la r\u00e9solution interne avant l'upscaling FSR ou XeSS :\n- Native (1.0x) : r\u00e9solution de sortie compl\u00e8te (anti-aliasing seul \u2014 l'image la plus nette, co\u00fbt GPU maximal)\n- Ultra Quality (0.77x / \u00e9chelle 1.3x) : clart\u00e9 quasi native avec un l\u00e9ger gain de FPS\n- Quality (0.67x / \u00e9chelle 1.5x) : 2/3 par axe (1440p -> 960p, 4K -> 1440p) \u2014 le meilleur compromis\n- Balanced (0.58x / \u00e9chelle 1.72x) : bon compromis pour les sc\u00e8nes exigeantes\n- Performance (0.50x / \u00e9chelle 2.0x) : la moiti\u00e9 de la r\u00e9solution par axe (1080p -> 540p, 4K -> 1080p)\n- Ultra Performance (0.33x / \u00e9chelle 3.0x) : un tiers par axe \u2014 FPS maximaux, image la plus douce\nAvec FSR ou XeSS, le profil adapte l\u2019\u00e9chelle au GPU et \u00e0 l\u2019\u00e9cran.
 help.NativeFsrExact|RX 6000/7000 uniquement. N\u00e9cessite le pack INT8 Exact s\u00e9par\u00e9. Si un fichier manque ou a chang\u00e9, FSR 4 standard est utilis\u00e9. Red\u00e9marrez le jeu.

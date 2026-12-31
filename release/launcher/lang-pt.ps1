@@ -217,6 +217,15 @@ help.Upscaler|Perfil e FSR usam o FSR original. Tamb\u00e9m \u00e9 poss\u00edvel
 help.DittoSR|O DittoSR requer a DLL 0.7.1 separada e s\u00f3 funciona no modo offline.
 opt.FSR 4.1.2 Lite (Experimental)|FSR 4.1.2 Lite (Experimental)
 opt.DittoSR (Experimental)|DittoSR (Experimental)
+help.NativeAnr|Somente offline. Copie o conte\xfado de bin do SDK 0.2.1 para Windows para bin/anr. SR aumenta a resolu\xe7\xe3o. RR tamb\xe9m reconstr\xf3i reflexos quando h\xe1 dados.
+msg.anrUnavailable|ANR nativo ignorado. Confira o SDK 0.2.1 em bin/anr e desative os proxies.
+opt.ANR 2x (Native)|ANR 2x (Nativo)
+opt.ANR 3x (Native)|ANR 3x (Nativo)
+opt.ANR 4x (Native)|ANR 4x (Nativo)
+opt.ANR 5x (Native)|ANR 5x (Nativo)
+opt.ANR 6x (Native)|ANR 6x (Nativo)
+opt.ANR SR (Experimental)|ANR SR (Experimental)
+opt.ANR RR (Experimental)|ANR RR (Experimental)
 msg.dittoUnavailable|DittoSR indispon\u00edvel. Verifique a DLL 0.7.1 e a instala\u00e7\u00e3o manual do OptiScaler.
 help.UpscaleQuality|Escala da resolu\u00e7\u00e3o interna antes do upscaling FSR ou XeSS:\n- Native (1.0x): resolu\u00e7\u00e3o de sa\u00edda completa (s\u00f3 antialiasing \u2014 a imagem mais n\u00edtida, maior custo de GPU)\n- Ultra Quality (0.77x / escala 1.3x): clareza quase nativa com um pequeno ganho de FPS\n- Quality (0.67x / escala 1.5x): 2/3 por eixo (1440p -> 960p, 4K -> 1440p) \u2014 o melhor equil\u00edbrio\n- Balanced (0.58x / escala 1.72x): bom meio-termo para cenas pesadas\n- Performance (0.50x / escala 2.0x): metade da resolu\u00e7\u00e3o por eixo (1080p -> 540p, 4K -> 1080p)\n- Ultra Performance (0.33x / escala 3.0x): um ter\u00e7o por eixo \u2014 FPS m\u00e1ximo, imagem mais suave\nCom FSR ou XeSS, o perfil ajusta a escala \u00e0 GPU e \u00e0 tela.
 help.NativeFsrExact|Apenas RX 6000/7000. Requer o pacote INT8 Exact separado. Se faltarem arquivos ou houver altera\u00e7\u00f5es, ser\u00e1 usado o FSR 4 original. Reinicie o jogo.

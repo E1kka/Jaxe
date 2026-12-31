@@ -102,8 +102,8 @@ use crate::object::This;
 /// `NVSDK_NGX_Feature_FrameGeneration`.
 const NGX_FEATURE_FRAME_GENERATION: i32 = 11;
 
-/// The most frames generated to one of the title's (a 4x rate).
-const MOST_GENERATED: u32 = 3;
+/// The most frames generated to one of the title's (a 6x rate).
+const MOST_GENERATED: u32 = 5;
 
 /// The state our input copies are in between the lists that use them.
 const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -135,10 +135,12 @@ pub enum Generator {
     Dlss,
     /// AMD's, through its FidelityFX runtime ([`crate::fsrfg`]).
     Fsr,
+    /// Apex Neural Rendering through its native D3D12 API.
+    Anr,
 }
 
 impl Generator {
-    const BOTH: [Generator; 2] = [Generator::Dlss, Generator::Fsr];
+    const ALL: [Generator; 3] = [Generator::Dlss, Generator::Fsr, Generator::Anr];
 
     fn index(self) -> usize {
         self as usize
@@ -148,6 +150,7 @@ impl Generator {
         match self {
             Generator::Dlss => "DLSS",
             Generator::Fsr => "FSR",
+            Generator::Anr => "ANR",
         }
     }
 }
@@ -161,7 +164,7 @@ static ASKED_GENERATOR: AtomicU32 = AtomicU32::new(0);
 
 /// [`prepare`]'s findings by generator: the most frames it generates to one
 /// of the title's, or why it is not there.
-static OFFERED: [OnceLock<Result<u32, String>>; 2] = [OnceLock::new(), OnceLock::new()];
+static OFFERED: [OnceLock<Result<u32, String>>; 3] = [const { OnceLock::new() }; 3];
 
 /// The versions of FSR frame generation AMD's runtime offers on the card,
 /// newest first; and the one it runs for the last context made.
@@ -169,7 +172,7 @@ static FSR_VERSIONS: OnceLock<Vec<String>> = OnceLock::new();
 static FSR_RUNS: Mutex<Option<String>> = Mutex::new(None);
 
 /// Why a generator was given up for the run, once it was.
-static GAVE_UP: [OnceLock<String>; 2] = [OnceLock::new(), OnceLock::new()];
+static GAVE_UP: [OnceLock<String>; 3] = [const { OnceLock::new() }; 3];
 
 /// Frame generation does without [`prepare`] only where the layer does not
 /// answer the title's upscaler.
@@ -201,6 +204,7 @@ fn chosen() -> Generator {
     match ASKED_GENERATOR.load(Relaxed) {
         1 => Generator::Dlss,
         2 => Generator::Fsr,
+        3 => Generator::Anr,
         _ if !can(Generator::Dlss) && can(Generator::Fsr) => Generator::Fsr,
         _ => Generator::Dlss,
     }
@@ -233,13 +237,13 @@ pub fn ask(count: u32) -> u32 {
     wanted().1
 }
 
-/// Asks for a generator (1 DLSS, 2 FSR; `None`: the default, DLSS where it
+/// Asks for a generator (1 DLSS, 2 FSR, 3 ANR; `None`: the default, DLSS where it
 /// can generate, else FSR), from any thread at any time; taken at the
 /// title's next present.
 pub fn ask_generator(which: Option<u32>) {
     ASKED_GENERATOR.store(
         match which {
-            Some(n @ (1 | 2)) => n,
+            Some(n @ 1..=3) => n,
             _ => 0,
         },
         Relaxed,
@@ -317,6 +321,7 @@ pub fn status() -> String {
             Generator::Dlss => {
                 jaxe_core::i18n::format("status.fg_dlss_active", &[&count, &(count + 1)])
             }
+            Generator::Anr => format!("ANR FG {}x", count + 1),
             Generator::Fsr => jaxe_core::i18n::format(
                 "status.fg_fsr_active",
                 &[&count, &(count + 1), &fsr_version()],
@@ -370,7 +375,7 @@ pub fn generated_each() -> u32 {
 
 /// The generator that generates now.
 pub fn running() -> Option<Generator> {
-    Generator::BOTH
+    Generator::ALL
         .into_iter()
         .find(|g| g.index() as u32 + 1 == RUNNING.load(Relaxed))
 }
@@ -502,11 +507,17 @@ pub fn set_camera_source(source: fn() -> Option<Camera>) {
 /// each generator's answer, and what frame generation starts with.
 pub fn prepare() -> Vec<String> {
     let mut lines = Vec::new();
-    for generator in Generator::BOTH {
+    for generator in Generator::ALL {
+        if generator == Generator::Anr && std::env::var("JAXE_FRAME_GENERATOR").as_deref() != Ok("anr") {
+            continue;
+        }
         let found = OFFERED[generator.index()]
             .get_or_init(|| match generator {
                 Generator::Dlss => available_dlss(),
                 Generator::Fsr => available_fsr(),
+                Generator::Anr if CAMERA_SOURCE.get().is_none() => Err("no camera hook".into()),
+                Generator::Anr if crate::anr::available() => Ok(MOST_GENERATED),
+                Generator::Anr => Err("ANR SDK unavailable".into()),
             })
             .clone();
         let name = generator.name();
@@ -515,7 +526,7 @@ pub fn prepare() -> Vec<String> {
                 "frame generation by {name} available: at most {most} generated to each frame of the title ({}x){}",
                 most + 1,
                 match generator {
-                    Generator::Dlss => String::new(),
+                    Generator::Dlss | Generator::Anr => String::new(),
                     Generator::Fsr => format!("; versions {}", FSR_VERSIONS.get().map_or(String::new(), |v| v.join(", "))),
                 }
             ),
@@ -582,7 +593,7 @@ fn available_dlss() -> Result<u32, String> {
              {init_result:?}; the model nvngx_dlssg.dll is looked for in the model folder JAXE_DLSS_PATH)"
         ));
     }
-    Ok(most.unwrap_or(1).clamp(1, MOST_GENERATED))
+    Ok(most.unwrap_or(1).clamp(1, 3))
 }
 
 /// The most frames FSR generates to one of the title's, or why it is not
@@ -673,11 +684,11 @@ static SUBMITTED: Mutex<VecDeque<Inputs>> = Mutex::new(VecDeque::new());
 
 // Since the last report.
 /// By generator ([`Generator::index`]).
-static GENERATED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+static GENERATED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static PRESENTED: AtomicU64 = AtomicU64::new(0);
 static TITLE_FRAMES: AtomicU64 = AtomicU64::new(0);
 /// By generator.
-static FAILED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+static FAILED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static NO_INPUTS: AtomicU64 = AtomicU64::new(0);
 static NO_CAMERA: AtomicU64 = AtomicU64::new(0);
 static STEPPED_ASIDE: AtomicU64 = AtomicU64::new(0);
@@ -687,7 +698,7 @@ static DROPPED: AtomicU64 = AtomicU64::new(0);
 static COPIED: AtomicU64 = AtomicU64::new(0);
 static UNSUBMITTED: AtomicU64 = AtomicU64::new(0);
 /// Since the start; by generator.
-static FEATURES: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+static FEATURES: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 
 fn describe(texture: &ID3D12Resource) -> (D3D12_RESOURCE_DESC, (u64, u32, i32)) {
@@ -979,6 +990,14 @@ fn single(m: &M4) -> [[f32; 4]; 4] {
     m.map(|row| row.map(|v| v as f32))
 }
 
+pub(crate) fn anr_camera(planes: [f32; 2], fov: f32, inverted: bool)
+    -> Option<(crate::anr::abi::Matrix, crate::anr::abi::Matrix)>
+{
+    let camera = CAMERA_SOURCE.get()?()?;
+    let view = View::checked(&camera, planes, fov, inverted)?;
+    Some((single(&view.from_world), single(&view.to_clip)))
+}
+
 /// A camera as the feature wants it. Vectors are rows and a matrix stands
 /// to their right, as in the title: translation in the fourth row.
 #[derive(Clone, Copy)]
@@ -1001,6 +1020,10 @@ impl View {
     /// one and at right angles, and its projection the one the dispatch
     /// names.
     fn of(camera: &Camera, inputs: &Inputs) -> Option<View> {
+        Self::checked(camera, inputs.planes, inputs.fov, inputs.depth_inverted)
+    }
+
+    fn checked(camera: &Camera, planes: [f32; 2], vertical_fov: f32, inverted: bool) -> Option<View> {
         let m = camera.matrix;
         let axis = |i: usize| [f64::from(m[i][0]), f64::from(m[i][1]), f64::from(m[i][2])];
         let (right, up, back, at) = (axis(0), axis(1), axis(2), axis(3));
@@ -1040,11 +1063,11 @@ impl View {
         }
         // The dispatch's planes and field of view come from this record.
         let (least, most) = (
-            f64::from(inputs.planes[0].min(inputs.planes[1])),
-            f64::from(inputs.planes[0].max(inputs.planes[1])),
+            f64::from(planes[0].min(planes[1])),
+            f64::from(planes[0].max(planes[1])),
         );
         let close = |a: f64, b: f64| (a - b).abs() <= 1e-3 * a.abs().max(b.abs());
-        if !(close(near, least) && close(far, most) && close(fov, f64::from(inputs.fov))) {
+        if !(close(near, least) && close(far, most) && close(fov, f64::from(vertical_fov))) {
             return None;
         }
         let to_world = [
@@ -1063,7 +1086,7 @@ impl View {
         // The camera looks down its negative third axis; depth runs from 0
         // at the near plane to 1 at the far one, or the other way round.
         let (sx, sy) = (1.0 / ((fov / 2.0).tan() * aspect), 1.0 / (fov / 2.0).tan());
-        let (a, b) = if inputs.depth_inverted {
+        let (a, b) = if inverted {
             (near / (far - near), near * far / (far - near))
         } else {
             (far / (near - far), near * far / (near - far))
@@ -1157,6 +1180,7 @@ struct Feature {
 enum Of {
     Ngx(NgxFeature),
     Fsr(crate::fsrfg::Context),
+    Anr(crate::anr::Feature),
 }
 
 /// NGX's feature and the map it is evaluated with.
@@ -1613,6 +1637,10 @@ impl Presenting {
 }
 
 /// Makes the feature `made` names (NGX's on `list`).
+fn anr_transfer(format: i32, hdr10: bool) -> u32 {
+    if hdr10 { 2 } else if format == DXGI_FORMAT_R16G16B16A16_FLOAT.0 { 3 } else { 1 }
+}
+
 fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature> {
     let _zone = jaxe_tracy::zone!("frame generation: make the feature");
     let (picture, render) = (made.picture, made.render);
@@ -1625,6 +1653,8 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
     };
     memory("right before the frame generation feature is made");
     let of = match made.generator {
+        Generator::Anr => crate::anr::Feature::generator(render, picture, made.flags,
+            anr_transfer(picture.2, made.hdr10)).map(Of::Anr),
         Generator::Dlss => make_ngx(list, picture, render).map(Of::Ngx),
         Generator::Fsr => match crate::fsrfg::Context::make(
             [picture.0, picture.1],
@@ -1648,6 +1678,7 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
     let of = of?;
     FEATURES[made.generator.index()].fetch_add(1, Relaxed);
     match &of {
+        Of::Anr(_) => {},
         Of::Ngx(_) => tracing::info!(
             picture = format_args!("{}x{} format {}", picture.0, picture.1, picture.2),
             render = format_args!("{}x{}", render[0], render[1]),
@@ -2111,6 +2142,10 @@ pub(crate) fn present(
         render: inputs.render,
         flags: match generator {
             Generator::Dlss => 0,
+            Generator::Anr => u32::from(anr_transfer(format.0, hdr10) != 1)
+                | (u32::from(!inputs.vectors_at_output) << 1)
+                | (u32::from(inputs.vectors_jittered) << 2)
+                | (u32::from(inputs.depth_inverted) << 3),
             Generator::Fsr => crate::fsrfg::flags(
                 inputs.depth_inverted,
                 inputs.vectors_jittered,
@@ -2140,6 +2175,7 @@ pub(crate) fn present(
     // The scene could not be put into the chain's space: the kept picture
     // must not be shown.
     let mut convert_failed = false;
+    let mut cut = false;
     let swap_chain = p.swap_chain.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     // With no separate interface plane, use the pre-UI capture. Under HDR
@@ -2313,6 +2349,39 @@ pub(crate) fn present(
                 }
                 let scene = if warp { warped_scene } else { hudless.as_ref() };
                 match &feature.of {
+                    Of::Anr(anr) => {
+                        use crate::anr::abi::{Fg, Texture};
+                        let [right, up, forward, _] = view.axes();
+                        let rect = |[w, h]: [u32; 2]| [0, 0, w, h];
+                        let read = |r: &ID3D12Resource| Texture::new(r, INPUT_REST.0 as u32);
+                        let frame = Fg {
+                            backbuffer: read(&pictures.kept),
+                            hudless: scene.map(read).unwrap_or_default(),
+                            depth: read(&inputs.copies.depth),
+                            motion: read(&inputs.copies.vectors),
+                            depth_rect: rect(inputs.render),
+                            motion_rect: rect(inputs.vectors_size),
+                            frame_id: crate::frame::current(),
+                            scale: inputs.vectors_scale,
+                            jitter: inputs.jitter,
+                            planes: [view.near, view.far],
+                            transfer: anr_transfer(format.0, hdr10),
+                            hdr: wanted.flags & 1,
+                            inverted: u32::from(inputs.depth_inverted),
+                            jittered: u32::from(inputs.vectors_jittered),
+                            reset: u32::from(reset),
+                            has_matrices: 1,
+                            to_previous: single(&view.clip_to_clip_of(&earlier)),
+                            to_current: single(&earlier.clip_to_clip_of(&view)),
+                            has_basis: 1,
+                            axes: [right, up, forward],
+                            ..Default::default()
+                        };
+                        match anr.generate(list, frame, &pictures.generated) {
+                            Ok(generated) => cut = !generated || reset,
+                            Err(why) => failure = Some(why),
+                        }
+                    }
                     Of::Ngx(ngx) => {
                         let evaluation = Evaluation {
                             feature: ngx,
@@ -2404,7 +2473,12 @@ pub(crate) fn present(
                 p.retire(Box::new(old));
             }
         }
-        Some(None) => p.refused = Some(wanted),
+        Some(None) => {
+            if generator == Generator::Anr {
+                give_up(generator, format_args!("could not create the ANR feature"));
+            }
+            p.refused = Some(wanted);
+        }
         None => {}
     }
     if !ran {
@@ -2419,7 +2493,7 @@ pub(crate) fn present(
     if feature.is_none() || failure.is_some() {
         failed.fetch_add(1, Relaxed);
         if let Some(why) = failure {
-            static SAID: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+            static SAID: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
             if !SAID[generator.index()].swap(true, Relaxed) {
                 tracing::error!(
                     "{} frame generation: {why}; the frame is presented as it is (said once; counted)",
@@ -2446,6 +2520,10 @@ pub(crate) fn present(
     p.anew = false;
     p.earlier = Some(view);
     RESETS.fetch_add(u64::from(reset), Relaxed);
+    if cut {
+        p.show(host, Shown::Kept);
+        return true;
+    }
     GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
     // AMD's frame generation swap chain (`JAXE_FSR_FG_SWAPCHAIN=1`): the title's picture once; its Present makes the
     // generated frame and paces both.
@@ -2532,9 +2610,12 @@ pub(crate) fn report(frames: f64) {
     }
     let take = |v: &AtomicU64| v.swap(0, Relaxed) as f64;
     let per_second = |v: f64| if seconds > 0.0 { v / seconds } else { 0.0 };
-    let [dlss, fsr] = [Generator::Dlss, Generator::Fsr].map(|g| g.index());
+    let [dlss, fsr, anr] = Generator::ALL.map(|g| g.index());
     let (presented, title) = (take(&PRESENTED), take(&TITLE_FRAMES));
     tracing::debug!(
+        anr_per_second = per_second(take(&GENERATED[anr])),
+        anr_failed = take(&FAILED[anr]),
+        anr_features = FEATURES[anr].load(Relaxed),
         "  frame generation {}: per second {:.1} frames generated by DLSS and {:.1} by FSR, {:.1} presented by \
          it, {:.1} of the title's frames; per frame of the title {:.2} input copies, {:.2} presented as they are \
          for no submitted dispatch, {:.2} for no camera, {:.2} read back at once, {:.2} failed with DLSS and \

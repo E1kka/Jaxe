@@ -185,6 +185,7 @@ pub fn version() -> Option<String> {
 struct Runtime {
     /// One caller at a time (`crate::ffx::Api`).
     context: Mutex<ffx::Context>,
+    anr: Mutex<crate::anr::Upscaler>,
     /// What the context was made for: the title's flags, its render and
     /// upscale sizes and the headers' version. A cached runtime is adopted
     /// again only for the same.
@@ -452,6 +453,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         Context {
             runtime: Some(Arc::new(Runtime {
                 context: Mutex::new(context),
+                anr: Mutex::default(),
                 identity,
                 highlights,
                 reset_next: AtomicBool::new(false),
@@ -917,7 +919,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     transparency = host[5].is_some(), formats = ?d.resources.map(|r| r.description.format),
                     "optics FSR");
             }
-            let mode = crate::nr::mode();
+            let anr = crate::anr::requested() != 0;
+            let mode = if anr { None } else { crate::nr::mode() };
+            let reset = d.reset != 0;
             let neural = |mode: crate::nr::Mode| {
                 let named_at = |i: usize| crate::nr::Named {
                     resource: named[i],
@@ -934,7 +938,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     upscale: d.upscale,
                     vectors_scale: d.vectors_scale,
                     pre_exposure: d.pre_exposure,
-                    reset: d.reset != 0,
+                    reset,
                     flags: ctx_flags,
                 }
                 .record(list, mode)
@@ -945,10 +949,23 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             }
             let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
             list.note_gpu_work();
-            // SAFETY: the runtime's context, an open host list and live
-            // host resources.
-            result =
-                Some(unsafe { api.call(|exports| (exports.dispatch)(&mut *context, &d.header)) });
+            let (native, switched) = if anr {
+                runtime.anr.lock().unwrap_or_else(|e| e.into_inner()).record(list, crate::anr::Frame {
+                    textures: host, states: plan.states.map(legacy_state),
+                    render: d.render, output: d.upscale, flags: ctx_flags,
+                    planes: d.planes, fov: d.fov, jitter: d.jitter, scale: d.vectors_scale,
+                    pre_exposure: d.pre_exposure, reset: d.reset != 0,
+                })
+            } else {
+                (false, false)
+            };
+            d.reset |= u8::from(switched);
+            result = Some(if native {
+                ffx::OK
+            } else {
+                // SAFETY: the runtime's context, open list and prepared resources.
+                unsafe { api.call(|exports| (exports.dispatch)(&mut *context, &d.header)) }
+            });
             drop(context);
             if let Some(copy) = prepared {
                 copy.finish(list);
@@ -957,7 +974,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 if let Some(mode) = mode.filter(|m| !m.before) {
                     neural(mode);
                 }
-                if let Some(pass) = &runtime.highlights {
+                if !native && let Some(pass) = &runtime.highlights {
                     pass.record(list, output, d.upscale);
                 }
                 crate::lighting_probe::output(list, output, d.upscale);

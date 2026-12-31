@@ -4105,6 +4105,9 @@ impl State {
             crate::capture::note_target(record.resource);
             Some(host.dsv(texture, record.depth_desc().as_ref()))
         });
+        if self.target_views.len() == 6 && crate::anr::requested() == crate::anr::abi::RR {
+            crate::anr::guides::targets(&self.target_views, self.depth);
+        }
         self.targets_key = self
             .targets
             .iter()
@@ -5920,6 +5923,27 @@ impl State {
 
     // Adapted for Jaxe from xmorvay/Morfin 596682cc (GPL-3.0), 2026-12-16.
     fn reflection_dispatch(
+        &mut self,
+        list: &HostList,
+        p: &HostPipeline,
+        work: crate::reflection::Work<'_>,
+        prior: Option<Box<(u64, crate::reflection::Pair)>>,
+    ) -> bool {
+        let bound = self.reflection_filters(list, p, work, prior);
+        if bound && list.kind == crate::allocators::DIRECT
+            && crate::anr::requested() == crate::anr::abi::RR
+            && let Some(stage) = p.stages.first()
+            && stage.shader.hash.as_str() == "71883e40620a567a"
+            && let [Root::Table(scene), Root::Table(table), ..] = self.roots_ref(true).as_slice()
+            && crate::anr::guides::capture(list, *scene, *table, &stage.translated().used).is_some()
+        {
+            self.after_foreign(list);
+            return self.bind(list, p, true);
+        }
+        bound
+    }
+
+    fn reflection_filters(
         &mut self,
         list: &HostList,
         p: &HostPipeline,

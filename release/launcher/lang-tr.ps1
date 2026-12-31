@@ -212,6 +212,15 @@ help.Upscaler|Profil ve FSR standart FSR kullan\u0131r. XeSS veya oyunun \u00f6l
 help.DittoSR|DittoSR i\u00e7in ayr\u0131 0.7.1 DLL dosyas\u0131 gerekir. Yaln\u0131zca \u00e7evrimd\u0131\u015f\u0131 oynarken kullan\u0131labilir.
 opt.FSR 4.1.2 Lite (Experimental)|FSR 4.1.2 Lite (Deneysel)
 opt.DittoSR (Experimental)|DittoSR (Deneysel)
+help.NativeAnr|Yaln\u0131zca \xe7evrimd\u0131\u015f\u0131. Windows SDK 0.2.1 i\xe7indeki bin klas\xf6r\xfcn\xfcn i\xe7eri\u011fini bin/anr alt\u0131na kopyalay\u0131n. SR \xe7\xf6z\xfcn\xfcrl\xfc\u011f\xfc art\u0131r\u0131r. RR veri varsa yans\u0131malar\u0131 da yeniden olu\u015fturur.
+msg.anrUnavailable|Yerel ANR atland\u0131. bin/anr i\xe7indeki SDK 0.2.1 dosyalar\u0131n\u0131 kontrol edin ve proxyleri kapat\u0131n.
+opt.ANR 2x (Native)|ANR 2x (Yerel)
+opt.ANR 3x (Native)|ANR 3x (Yerel)
+opt.ANR 4x (Native)|ANR 4x (Yerel)
+opt.ANR 5x (Native)|ANR 5x (Yerel)
+opt.ANR 6x (Native)|ANR 6x (Yerel)
+opt.ANR SR (Experimental)|ANR SR (Deneysel)
+opt.ANR RR (Experimental)|ANR RR (Deneysel)
 msg.dittoUnavailable|DittoSR kullan\u0131lam\u0131yor. 0.7.1 DLL dosyas\u0131n\u0131 ve elle kurdu\u011funuz OptiScaler ayarlar\u0131n\u0131 kontrol edin.
 help.UpscaleQuality|FSR veya XeSS \u00f6l\u00e7eklemesinden \u00f6nceki i\u00e7 \u00e7izim \u00e7\u00f6z\u00fcn\u00fcrl\u00fc\u011f\u00fc \u00f6l\u00e7e\u011fi:\n- Native (1.0x): Tam \u00e7\u0131k\u0131\u015f \u00e7\u00f6z\u00fcn\u00fcrl\u00fc\u011f\u00fc (yaln\u0131zca anti-aliasing \u2014 en keskin g\u00f6r\u00fcnt\u00fc, en y\u00fcksek GPU maliyeti)\n- Ultra Quality (0.77x / 1.3x \u00f6l\u00e7ek): Yerele yak\u0131n netlik, hafif FPS art\u0131\u015f\u0131\n- Quality (0.67x / 1.5x \u00f6l\u00e7ek): Eksen ba\u015f\u0131na 2/3 (1440p -> 960p, 4K -> 1440p) \u2014 en iyi denge\n- Balanced (0.58x / 1.72x \u00f6l\u00e7ek): Zorlu sahneler i\u00e7in iyi bir orta yol\n- Performance (0.50x / 2.0x \u00f6l\u00e7ek): Eksen ba\u015f\u0131na yar\u0131 \u00e7\u00f6z\u00fcn\u00fcrl\u00fck (1080p -> 540p, 4K -> 1080p)\n- Ultra Performance (0.33x / 3.0x \u00f6l\u00e7ek): Eksen ba\u015f\u0131na \u00fc\u00e7te bir \u2014 maksimum FPS, en yumu\u015fak g\u00f6r\u00fcnt\u00fc\nFSR veya XeSS ile profil, \u00f6l\u00e7e\u011fi ekran kart\u0131na ve monit\u00f6re g\u00f6re belirler.
 help.NativeFsrExact|Yaln\u0131zca RX 6000/7000. INT8 Exact paketi ayr\u0131ca kurulmal\u0131d\u0131r. Eksik veya de\u011fi\u015ftirilmi\u015f dosya varsa standart FSR 4 kullan\u0131l\u0131r. Oyunu yeniden ba\u015flat\u0131n.
