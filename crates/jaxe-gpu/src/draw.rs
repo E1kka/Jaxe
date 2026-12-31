@@ -2483,14 +2483,14 @@ pub(crate) fn take_frame() -> Vec<String> {
 }
 
 /// Draws, mesh dispatches and dispatches recorded but not run on the host
-/// (no host pipeline) since the last call.
-pub(crate) fn take_dropped() -> u64 {
-    DROPPED.swap(0, Ordering::Relaxed)
+/// since the last call, by [`Miss`].
+pub(crate) fn take_dropped() -> [u64; 13] {
+    DROPPED.each_ref().map(|n| n.swap(0, Ordering::Relaxed))
 }
 
 /// Draws and dispatches dropped since the last [`take_dropped`].
 pub(crate) fn dropped_now() -> u64 {
-    DROPPED.load(Ordering::Relaxed)
+    DROPPED.iter().map(|n| n.load(Ordering::Relaxed)).sum()
 }
 /// A root SRV's dynamic slot in a list, and the host copy it shows.
 type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
@@ -2941,7 +2941,7 @@ fn descriptor_group_requires_same_list_heap_and_contents() {
     assert_eq!(scratch.existing_group(7, 9, &[2, 1]), None);
 }
 
-static DROPPED: AtomicU64 = AtomicU64::new(0);
+static DROPPED: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
 // Keep the reason for a missing pipeline separate from a failure after
 // obtaining one. Only the latter is a failure of the emulated draw.
@@ -2979,7 +2979,21 @@ fn legacy_mesh_dispatch_preserves_missing_pipeline_reasons_and_draw_failure() {
 
 fn lost_draw(pipeline: usize, why: Miss) {
     crate::pipeline::attribute(pipeline as This, why);
-    DROPPED.fetch_add(1, Ordering::Relaxed);
+    DROPPED[why as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+#[test]
+fn dropped_draws_keep_their_reasons_and_total() {
+    for why in [Miss::Bind, Miss::Pending, Miss::Bind, Miss::Skipped] {
+        lost_draw(0, why);
+    }
+    // Indirect work is attributed too, but this count never included it.
+    crate::pipeline::attribute(std::ptr::null_mut(), Miss::Indirect);
+    assert_eq!(dropped_now(), 4);
+    let lost = take_dropped();
+    assert_eq!(lost.iter().sum::<u64>(), 4);
+    assert_eq!(crate::work::by_reason(&lost), "2 binding, 1 skipped, 1 pending");
+    assert_eq!(crate::work::by_reason(&take_dropped()), "none");
 }
 
 /// Marks the last traced draw as not run on the host.
