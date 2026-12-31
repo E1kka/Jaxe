@@ -473,6 +473,7 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
                 out.push((v.name, path));
             }
         } else if let Some(name) = decode(&file)
+            && !made_by_hand(&path)
             && let Some(dir) = migrate(root, &name, &path)
         {
             out.push((name, dir));
@@ -480,6 +481,20 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
     }
     out.sort();
     out
+}
+
+/// Whether a folder is the player's own, not a container of the old layout:
+/// it has no `.display` file, and a folder or a file name that layout never
+/// had.
+fn made_by_hand(folder: &Path) -> bool {
+    !folder.join(".display").is_file()
+        && std::fs::read_dir(folder).is_ok_and(|mut entries| {
+            entries.any(|entry| {
+                entry.is_ok_and(|e| {
+                    e.path().is_dir() || e.file_name().to_str().and_then(decode).is_none()
+                })
+            })
+        })
 }
 
 /// Moves a container of the old layout (blob files named by encoded name,
@@ -1646,6 +1661,35 @@ mod recovery_tests {
             assert_eq!(update(slot), NO_ACCESS);
             assert_eq!(read(slot, None).unwrap()[0].1, b"latest");
             assert!(!dir.join("v0").exists());
+        });
+    }
+
+    #[test]
+    fn a_folder_made_by_hand_among_the_saves_is_left_alone() {
+        with_slot(|slot| {
+            let root = slot.dir.parent().unwrap();
+            let backup = root.join("Backup");
+            fs::create_dir_all(backup.join("SARC0001/v6")).unwrap();
+            fs::write(backup.join("SARC0001/v6/0"), b"copy").unwrap();
+            fs::write(backup.join("notes.txt"), b"mine").unwrap();
+            fs::write(backup.join("notes"), b"mine").unwrap();
+            assert_eq!(containers(root), [(slot.name.clone(), slot.dir.clone())]);
+            assert_eq!(fs::read(backup.join("SARC0001/v6/0")).unwrap(), b"copy");
+            assert!(backup.join("notes.txt").is_file() && backup.join("notes").is_file());
+
+            // A save of the old layout is still taken, with `.display` or without.
+            for (name, display) in [("OLD0001", true), ("OLD0002", false)] {
+                let old = root.join(name);
+                fs::create_dir(&old).unwrap();
+                fs::write(old.join("story"), b"old").unwrap();
+                if display {
+                    fs::write(old.join(".display"), b"Slot").unwrap();
+                }
+                assert!(containers(root).iter().any(|(n, _)| n == name));
+                let moved = current(&container_dir(root, name)).unwrap().unwrap();
+                assert_eq!(fs::read(moved.blob(0)).unwrap(), b"old");
+                assert!(!old.exists());
+            }
         });
     }
 
