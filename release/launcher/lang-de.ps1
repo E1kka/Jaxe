@@ -1,6 +1,12 @@
 @'
 opt.Focused|Fokussiert
 lens.focused|Blendet Strahlen am Bildrand aus, entfernt farbige Geisterbilder und begrenzt den Lichtschein. Neustart erforderlich.
+btn.updateFg|Neuestes NoExcuse-FG holen
+help.NoExcuseFg|Experimentell. Offline auf RX 6000/7000/9000. Pos1 f\u00fcr Auto oder 2x\u20136x. RX 6000/7000 brauchen Shaderpakete.
+msg.fgDownload|NoExcuse-FG {0} ({1} MB) von versodv auf GitHub laden? Dieses Drittanbieter-Plugin l\u00e4uft beim Offline-Spiel.
+msg.fgUnavailable|NoExcuse-FG ist nicht verf\u00fcgbar. Plugin, Shaderpakete und eigene OptiScaler-Einstellungen pr\u00fcfen.
+msg.fgDownloadFailed|NoExcuse-FG-Update fehlgeschlagen. Verbindung, FSR-Dateien und manuelle Installationen pr\u00fcfen.
+msg.fgShaders|RX 6000/7000 brauchen Shaderpakete. {0} aus dem Jaxe-Ordner separat entpacken und die Shader-Anleitung des Autors befolgen. Danach Jaxe neu starten.
 lbl.NoExcuseMode|NoExcuse-SR-Modus
 btn.getNoExcuse|NoExcuse-SR holen
 help.NoExcuseMode|Nur RX 6000/7000. Im offiziellen Installer das OptiScaler-Plugin w\u00e4hlen. Pos1 \u00f6ffnet die Einstellungen.

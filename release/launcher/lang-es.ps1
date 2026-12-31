@@ -1,6 +1,12 @@
 @'
 opt.Focused|Enfocado
 lens.focused|Aten\u00faa los destellos fuera del centro, elimina los reflejos de color y limita el resplandor. Reinicia para aplicar.
+btn.updateFg|Obtener el \u00faltimo NoExcuse-FG
+help.NoExcuseFg|Experimental. Sin conexi\u00f3n en RX 6000/7000/9000. Inicio abre Auto o 2x\u20136x. RX 6000/7000 requieren paquetes de sombreadores.
+msg.fgDownload|\u00bfDescargar NoExcuse-FG {0} ({1} MB) de versodv en GitHub? Este complemento de terceros se ejecuta al jugar sin conexi\u00f3n.
+msg.fgUnavailable|NoExcuse-FG no disponible. Revisa el complemento, los sombreadores y la configuraci\u00f3n manual de OptiScaler.
+msg.fgDownloadFailed|No se pudo actualizar NoExcuse-FG. Revisa la conexi\u00f3n, los archivos FSR y las instalaciones manuales.
+msg.fgShaders|RX 6000/7000 requieren sombreadores. Extrae {0} de la carpeta de Jaxe en otra carpeta y sigue las instrucciones del autor para preparar los sombreadores. Reinicia Jaxe.
 lbl.NoExcuseMode|Modo de NoExcuse-SR
 btn.getNoExcuse|Obtener NoExcuse-SR
 help.NoExcuseMode|Solo RX 6000/7000. Elige el complemento de OptiScaler en el instalador oficial. Pulsa Inicio para configurarlo.

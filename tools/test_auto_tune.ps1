@@ -807,7 +807,54 @@ try {
         if ($env:JAXE_UPSCALER_VARIANT -or $env:JAXE_UPSCALER_MODULE -or $env:JAXE_FSR_PATH -ne $stock -or
             !($runs[-1] -match 'FP8 Exact missing or unverified')) { throw 'Play kept a stale FP8 path or overlay' }
         'PASS Play with a separate NoExcuse-SR installation, native FP8 and fallback to stock'
+        . "$PSScriptRoot\..\release\launcher\noexcuse-fg.ps1"
         $s.Upscaler = 'FSR'
+        $s.FrameGen = 'NoExcuse-FG (OptiScaler)'
+        [void](Start-Game $s $hw)
+        if (!($runs[-1] -match 'NoExcuse-FG unavailable') -or 'game: frame_gen = off' -notin $runs[-1] -or
+            $env:JAXE_FRAME_GENERATION -or $env:JAXE_FG_ROUTE) { throw 'Missing NoExcuse-FG must leave generation off' }
+        $fgDir = Get-NoExcuseFgFolder -Create
+        $FgCoreHash = Get-Sha256 "$stock\$FgDll"
+        [IO.File]::Copy("$stock\$FgDll", "$fgDir\fsr402_core.dll")
+        [IO.File]::WriteAllText("$fgDir\$FgDll", 'fixture')
+        [IO.File]::WriteAllText("$fgDir\jaxe-fg.txt", "v2.3.4 $('a'*64) $(Get-Sha256 "$fgDir\$FgDll")")
+        [void](Start-Game $s $hw)
+        if ($env:JAXE_FRAME_GENERATOR -ne 'fsr' -or $env:JAXE_FRAME_GENERATION -ne '2x' -or
+            $env:JAXE_FSR_FG_SWAPCHAIN -ne '1' -or $env:JAXE_EVEN_PACING -or $env:JAXE_XESS_FG -or
+            $env:JAXE_FG_ROUTE -ne 'noexcuse-fg' -or $env:JAXE_FG_MODULE -ne "$fgDir\$FgDll" -or
+            'game: frame_gen = default' -notin $runs[-1]) { throw 'Play lost NoExcuse-FG input or overlay' }
+        $config = [IO.File]::ReadAllLines("$Bin\OptiScaler.ini")
+        foreach ($line in 'Enabled=true','FGInput=fsrfg','FGOutput=fsrfg','Provider=NoExcuse-FG','LoadAsiPlugins=false','UseFfxInputs=true') {
+            if ($line -cnotin $config) { throw "NoExcuse-FG missing $line" }
+        }
+        $s.Multiplayer = 'On'
+        if ((Get-Launch $hw $s).Opti) { throw 'Multiplayer enabled NoExcuse-FG' }
+        $s.Multiplayer = 'Off'
+        $s.AmdNrEnabled = 'On'
+        $s.AmdNrFgMode = 'XeFG 6x'
+        $pick = Get-Launch $hw $s
+        if ($pick.Opti.Mode -ne 'noexcuse-fg' -or $pick.AmdNr -or $pick.Env.JAXE_XESS_FG) { throw 'Stale AMD-NR displaced NoExcuse-FG' }
+        $s.AmdNrEnabled = 'Off'
+        $s.AmdNrFgMode = 'Off'
+        $prior = $s.Extra
+        foreach ($switch in 'JAXE_DRIVE_BENCH=1','JAXE_XESS_FG=2','JAXE_FSR_FG_SWAPCHAIN=0') {
+            $s.Extra = "$prior;$switch"
+            if ((Get-Launch $hw $s).Opti) { throw "NoExcuse-FG ignored $switch" }
+        }
+        $s.Extra = $prior
+        $other = $hw.Clone(); $other.IsAMD = $false
+        if ((Get-Launch $other $s).Opti) { throw 'Non-AMD device enabled NoExcuse-FG' }
+        $s.FrameGen = 'Off'
+        [void](Start-Game $s $hw)
+        if ($env:JAXE_FG_ROUTE -or $env:JAXE_FSR_FG_SWAPCHAIN -or [IO.File]::Exists("$Bin\winmm.dll") -or
+            ![IO.File]::Exists("$fgDir\$FgDll")) { throw 'NoExcuse-FG opt-out did not restore Off' }
+        $s.FrameGen = 'NoExcuse-FG (OptiScaler)'
+        [IO.File]::WriteAllText("$Bin\OptiScaler.ini", 'manual')
+        [void](Start-Game $s $hw)
+        if ($env:JAXE_FG_ROUTE -or $env:JAXE_FRAME_GENERATION -or
+            [IO.File]::ReadAllText("$Bin\OptiScaler.ini") -ne 'manual') { throw 'Manual OptiScaler displaced' }
+        [IO.File]::Delete("$Bin\OptiScaler.ini")
+        'PASS Play NoExcuse-FG swap chain, manual configuration and opt-out'
         $hw.Gen = 'RDNA3'
         $hw.Gpu = 'RX 7800 XT'
         foreach ($fg in 'XeSS 3x (OptiScaler)','ANR 2x (OptiScaler)','XeSS 2x','FSR 2x','Off') {

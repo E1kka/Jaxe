@@ -1,6 +1,12 @@
 @'
 opt.Focused|Centr\u00e9
 lens.focused|Att\u00e9nue les rayons loin du centre, supprime les reflets color\u00e9s et limite le halo. Red\u00e9marre pour appliquer.
+btn.updateFg|Obtenir la derni\u00e8re version de NoExcuse-FG
+help.NoExcuseFg|Exp\u00e9rimental. Hors ligne sur RX 6000/7000/9000. Touche D\u00e9but pour Auto ou 2x\u20136x. Packs de shaders requis sur RX 6000/7000.
+msg.fgDownload|T\u00e9l\u00e9charger NoExcuse-FG {0} ({1} Mo) de versodv sur GitHub ? Ce module tiers fonctionne pendant le jeu hors ligne.
+msg.fgUnavailable|NoExcuse-FG indisponible. V\u00e9rifiez le module, les shaders et les r\u00e9glages manuels d\u2019OptiScaler.
+msg.fgDownloadFailed|\u00c9chec de la mise \u00e0 jour de NoExcuse-FG. V\u00e9rifiez la connexion, les fichiers FSR et les installations manuelles.
+msg.fgShaders|Les RX 6000/7000 n\u00e9cessitent des shaders. Extrayez {0} du dossier Jaxe dans un dossier s\u00e9par\u00e9 et suivez les instructions de l\u2019auteur pour les shaders. Relancez Jaxe.
 lbl.NoExcuseMode|Mode NoExcuse-SR
 btn.getNoExcuse|Obtenir NoExcuse-SR
 help.NoExcuseMode|RX 6000/7000 uniquement. Choisissez le module OptiScaler dans l\u2019installateur officiel. Accueil ouvre ses r\u00e9glages.

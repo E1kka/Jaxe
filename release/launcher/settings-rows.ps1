@@ -101,6 +101,15 @@ function Initialize-SettingRow($rec) {
     if ($rec.Kind -eq 'choice') { New-ChoiceControl $rec }
     elseif ($rec.Kind -eq 'slider') { New-SliderControl $rec }
     if ($ModCatalog.Contains($key)) { Add-AddonButton $rec }
+    if ($key -eq 'FrameGen') {
+        $script:fgUpdate = New-Btn '' 'Btn' 'E896'
+        Reg-T $script:fgUpdate.Label 'btn.updateFg' 'Get latest NoExcuse-FG'
+        $script:fgUpdate.HorizontalAlignment = 'Left'
+        $script:fgUpdate.Margin = '0,6,0,0'
+        $script:fgUpdate.Add_Click({ Request-NoExcuseFg })
+        [void]$hint.Parent.Children.Add($script:fgUpdate)
+        Update-NoExcuseFgView
+    }
     if ($key -eq 'NoExcuseMode') {
         $button = New-Btn '' 'Btn' 'E8A7'
         Reg-T $button.Label 'btn.getNoExcuse' 'Get NoExcuse-SR'

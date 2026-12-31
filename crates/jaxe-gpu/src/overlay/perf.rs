@@ -591,6 +591,14 @@ mod sampler {
                 };
                 (format!("{label} {}X", each + 1), active)
             }
+            // Jaxe supplies the 2x input. The external swap chain controls the output count.
+            Some(Generator::Fsr) if each > 0 && route == "noexcuse-fg" => {
+                if loaded {
+                    ("NOEXCUSE-FG LOADED".to_owned(), active)
+                } else {
+                    ("NOEXCUSE-FG NOT LOADED".to_owned(), Tone::Dim)
+                }
+            }
             Some(Generator::Fsr) if each > 0 => {
                 let v = crate::dlssfg::fsr_version();
                 let via = if route == "fsr-nr" && loaded { " AMD-NR" } else { "" };
@@ -1986,6 +1994,13 @@ mod sampler {
             check_label(fg(Some(Dlss), 0, "anr"), "FRAME GEN", "OFF");
             check_label(fg(None, 0, "xefg-opti"), "FRAME GEN", "OFF");
             check_label(fg(None, 0, "manual"), "FRAME GEN", "MANUAL OPTISCALER UNKNOWN");
+            check_label(fg(Some(Fsr), 1, "noexcuse-fg"), "FRAME GEN", "NOEXCUSE-FG LOADED");
+            check_label(fg(None, 0, "noexcuse-fg"), "FRAME GEN", "OFF");
+            check_label(
+                frame_gen_row(false, None, Some(Fsr), 1, "noexcuse-fg", false),
+                "FRAME GEN",
+                "NOEXCUSE-FG NOT LOADED",
+            );
             let fsr = fg(Some(Fsr), 1, "fsr-nr");
             assert!(fsr.spans[1].text.starts_with("FSR "));
             assert!(fsr.spans[1].text.ends_with(" 2X AMD-NR"));
