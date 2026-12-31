@@ -1,30 +1,33 @@
 # Gameplay script fixes
 
-**Experimental, off by default, single-player only.** Set `JAXE_SCRIPT_FIXES`
-in the environment of the Jaxe executable before starting it. Restart to
-change the selection. Co-op, including standby, disables the feature.
+**Enabled automatically in single-player.** Jaxe selects 71 gameplay
+corrections and 42 timing corrections. No setting is required. To override
+the selection, set `JAXE_SCRIPT_FIXES` in the launcher's Extra field or
+the engine environment and restart. The launcher disables these fixes for
+multiplayer. Engine co-op, including standby, always disables them.
 This option is independent of input playback and texture preparation.
 
 **Use a separate copy of your save.** Changes apply in memory as each script
 loads. Progress saved afterwards can persist even after you turn the feature
-off. To return to the original behavior, unset the variable or set it to
-`0`, restart, and restore the untouched save if needed.
+off. To disable the fixes, set `JAXE_SCRIPT_FIXES=0`, restart, and restore
+the untouched save if needed. Removing the setting restores the automatic
+single-player selection.
 
 | Value | Behavior |
 |---|---|
-| Unset, `0` or `off` | Leave the script loader and interpreter untouched. |
+| Unset or `1` | Try 71 logic corrections and 42 timing corrections. All other rows stay off. |
+| `0` or `off` | Leave the script loader and interpreter untouched. |
 | `audit` | Check all 165 rows as scripts load. Log matches and mismatches without editing scripts or installing timing handlers. |
-| `1` | Try 71 logic corrections and 42 timing corrections. All other rows stay off. |
 | `minigame_controls` | Try only vertical aiming and firing. |
 | `1,-script_time` | Try the 71 logic corrections alone. |
 | `1,mission_mixups` | Explicitly include the additional mission correction. |
 
 Use comma-separated names to select individual groups. A leading `1` starts
-with the standard opt-in set. Prefix a name with `-` to remove it. The
+with the default set. Prefix a name with `-` to remove it. The
 `fix_` prefix from EngineHook is optional. Unknown names disable the whole
 selection. Use `audit` alone.
 
-## Standard opt-in groups
+## Default groups
 
 | Name | Intended effect |
 |---|---|

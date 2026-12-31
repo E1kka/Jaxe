@@ -7,7 +7,7 @@ fn selected(value: &str) -> Plan<'static> {
 }
 
 #[test]
-fn normal_coop_and_invalid_settings_never_enable_a_partial_plan() {
+fn disabled_coop_and_invalid_settings_never_enable_a_partial_plan() {
     for s in [
         "",
         "0",
@@ -329,13 +329,30 @@ fn offline_mapping_installs_only_requested_sites_and_refuses_mismatches() {
         jaxe_loader::patch(at, &original[0].to_le_bytes(), &original[1].to_le_bytes()).unwrap();
         unchanged();
         install(&hash, base, size).unwrap();
-        let choice = std::env::var("JAXE_SCRIPT_FIXES").unwrap_or_default();
-        let Some(selection) = Selection::parse(&choice, false).unwrap() else {
+        if jaxe_coop::on() {
+            unchanged();
+            return;
+        }
+        let choice = std::env::var("JAXE_SCRIPT_FIXES").unwrap_or_else(|_| {
+            let plan = PLAN.get().expect("single-player installs fixes by default");
+            assert!(plan.timing && !plan.audit);
+            assert_eq!(plan.entries.len(), 113);
+            assert_eq!(plan.counts(Group::ScriptTime), [42, 0, 0]);
+            assert_eq!(plan.counts(Group::MissionMixups), [17, 0, 0]);
+            assert!(!plan.entries.iter().any(|e| e.row.extra));
+            "1".to_owned()
+        });
+        let Ok(Some(selection)) = Selection::parse(&choice, false) else {
             unchanged();
             return;
         };
         let expected = Plan::new(data::ROWS, selection);
-        assert_eq!(PLAN.get().unwrap().entries.len(), expected.entries.len());
+        let actual = PLAN.get().unwrap();
+        assert_eq!(actual.audit, expected.audit);
+        assert_eq!(actual.timing, expected.timing);
+        for &group in Group::ALL {
+            assert_eq!(actual.counts(group), expected.counts(group));
+        }
         let check = |site: CallSite, handler: usize| {
             let call = read(site);
             assert_eq!(call[0], 0xe8);

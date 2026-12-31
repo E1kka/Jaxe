@@ -181,8 +181,10 @@ impl Image {
 /// The image identified by hash must be mapped and bound at base, with no
 /// title threads running. An installation error must prevent startup.
 pub(crate) unsafe fn install(hash: &str, base: usize, size: usize) -> Result<()> {
-    let Ok(value) = std::env::var("JAXE_SCRIPT_FIXES") else {
-        return Ok(());
+    let value = match std::env::var("JAXE_SCRIPT_FIXES") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "1".to_owned(),
+        Err(std::env::VarError::NotUnicode(_)) => return Ok(()),
     };
     // SAFETY: inherited from the startup caller.
     unsafe { install_selected(hash, base, size, &value, jaxe_coop::on()) }
