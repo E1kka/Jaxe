@@ -1252,6 +1252,8 @@ struct Presenting {
     retiring: Vec<(u64, Box<dyn std::any::Any + Send>)>,
     /// The pictures still to show of the title's last frame, with their times.
     waiting: VecDeque<(Instant, Shown)>,
+    /// The present those pictures belong to.
+    frame: u64,
     /// The title's last present, and the time between its presents.
     last: Option<Instant>,
     interval: Duration,
@@ -1302,6 +1304,7 @@ impl Presenting {
             refused: None,
             retiring: Vec::new(),
             waiting: VecDeque::new(),
+            frame: 0,
             last: None,
             interval: Duration::from_micros(33_333),
             earlier: None,
@@ -1413,6 +1416,7 @@ impl Presenting {
         // The layer's panel over the picture, if one shows: its buffer.
         let mut panel = None;
         let mut shot = None;
+        let frame = self.frame;
         let ran = self.run(host, |list| {
             let mut state = D3D12_RESOURCE_STATE_PRESENT;
             let to = |state: &mut D3D12_RESOURCE_STATES, next: D3D12_RESOURCE_STATES| {
@@ -1469,7 +1473,7 @@ impl Presenting {
                 // Clipboard screenshot (Shift+2): taken on the real kept frame after the overlay copy.
                 if shown == Shown::Kept && let Some(file)=crate::screenshot::take() {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    shot = crate::screenshot::record(file,&host.device, list, &back);
+                    shot = crate::screenshot::record(file, &host.device, list, &back, frame);
                 }
                 to(&mut state, D3D12_RESOURCE_STATE_PRESENT);
             }
@@ -2017,6 +2021,7 @@ pub(crate) fn present(
     format: DXGI_FORMAT,
     plain: bool,
     hudless: Option<ID3D12Resource>,
+    frame: u64,
 ) -> bool {
     let target = wanted();
     if target.1 == 0 && generated_each() == 0 {
@@ -2042,6 +2047,7 @@ pub(crate) fn present(
     }
     // What still waits is shown in the window as it was when it was made.
     p.catch_up(host);
+    p.frame = frame;
     p.window = (window, format);
     TITLE_FRAMES.fetch_add(1, Relaxed);
     let now = Instant::now();

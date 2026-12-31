@@ -20611,6 +20611,7 @@ impl Host {
             format,
             plain,
             hudless.clone(),
+            frame,
         ) {
             p.meter.frame(p.hwnd);
             return Some(false);
@@ -20986,8 +20987,8 @@ impl Host {
                 if state != D3D12_RESOURCE_STATE_COPY_SOURCE {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                 }
-                crate::screenshot::record(true, &self.device, list, &back)
-                    .map(|s| s.rolling(frame as u64))
+                crate::screenshot::record(true, &self.device, list, &back, frame)
+                    .map(|s| s.rolling())
             } else {
                 None
             };
@@ -21035,7 +21036,7 @@ impl Host {
                     if state != D3D12_RESOURCE_STATE_COPY_SOURCE {
                         to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                     }
-                    crate::screenshot::record(file, &self.device, list, &back)
+                    crate::screenshot::record(file, &self.device, list, &back, frame)
                 })
                 .flatten();
             #[cfg(feature = "diagnostics")]
