@@ -362,7 +362,12 @@ pub(crate) fn sample(enabled: bool, size: [u32; 2]) -> Option<Sample> {
     let sampled = Instant::now();
     let (my, mp) = PENDING.get().map_or((0.0, 0.0), |f| f());
     let (py, pp) = pad_turn();
-    let (yaw, pitch) = (my + py, mp + pp);
+    let title = f32::from_bits(FOV.load(std::sync::atomic::Ordering::Relaxed));
+    let (ty, m) = view(title, fov_tan_half(), max_turn());
+    // The pad's speed is an estimate for the assumed view. A narrower one shrinks it like the limit, so the
+    // picture moves no further for the same stick; the mouse part has the title's zoom in it already.
+    let narrow = m / max_turn();
+    let (yaw, pitch) = (my + py * narrow, mp + pp * narrow);
     let (yaw, pitch) = if yaw.is_finite() && pitch.is_finite() { (yaw, pitch) } else { (0.0, 0.0) };
     static SMOOTHED: [std::sync::atomic::AtomicU32; 2] = [const { std::sync::atomic::AtomicU32::new(0) }; 2];
     let k = smooth();
@@ -373,8 +378,6 @@ pub(crate) fn sample(enabled: bool, size: [u32; 2]) -> Option<Sample> {
     let (yaw, pitch) = (smooth_turn(prev(0), yaw, k), smooth_turn(prev(1), pitch, k));
     SMOOTHED[0].store(yaw.to_bits(), std::sync::atomic::Ordering::Relaxed);
     SMOOTHED[1].store(pitch.to_bits(), std::sync::atomic::Ordering::Relaxed);
-    let title = f32::from_bits(FOV.load(std::sync::atomic::Ordering::Relaxed));
-    let (ty, m) = view(title, fov_tan_half(), max_turn());
     let k = strength();
     let (yaw, pitch) = ((yaw * k).clamp(-m, m), (pitch * k).clamp(-m, m));
     let tx = ty * size[0] as f32 / size[1] as f32;
@@ -529,6 +532,10 @@ mod tests {
         // The largest turn uncovers no wider a strip than in the assumed view, and a wide view keeps its limit.
         assert!(limit.tan() / ty <= max.tan() / assumed + 1e-6);
         assert_eq!(view(90.0f32.to_radians(), assumed, max).1, max);
+        // A pad turn shrunk like the limit moves the picture as in the assumed view.
+        let pad = lookup(rotation(turn * limit / max, 0.0), ty, ty, [0.5, 0.5]);
+        let before = lookup(rotation(turn, 0.0), assumed, assumed, [0.5, 0.5]);
+        assert!((pad[0] - before[0]).abs() < 1e-4, "{pad:?} {before:?}");
     }
 
     #[test]
