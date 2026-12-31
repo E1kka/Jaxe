@@ -2252,6 +2252,12 @@ fn emit_for_binding(
         prims,
         unused_texcoords,
         mesh_stride,
+        // A Radeon card samples by the view's own kind, as the console does, and reads these
+        // right as 2D arrays. Direct3D leaves that undefined: WARP reads other texels.
+        cube_arrays: match c.part(FourCC::PSV0) {
+            Some(psv) if !host_is_amd_vendor() => cube_arrays(psv.data),
+            _ => Vec::new(),
+        },
     };
     sampler_feedback::emitted(false);
     let l = lower::with_idle_lds_reads(by_hash::idle_lds_reads(c), || {
@@ -2291,6 +2297,39 @@ fn emit_for_binding(
         mesh_emu: l.mesh_emu,
     };
     Ok((shader, wave_size))
+}
+
+/// The registers of the textures a container declares as arrays of cubes, from its `PSV0` part:
+/// the runtime info's size and the info, the resource count, the record size, the records (type,
+/// space, first and last register, kind, flags). The console's image instructions have one
+/// dimension for these and for 2D arrays, so only the declaration tells which one is read.
+fn cube_arrays(psv: &[u8]) -> Vec<u32> {
+    const TEXTURE_CUBE_ARRAY: u32 = 9;
+    let word = |at: usize| crate::dxbc::u32_at(psv, at).unwrap_or(0);
+    let at = 4 + word(0) as usize;
+    let (count, size) = (word(at) as usize, word(at + 4) as usize);
+    if size < 24 {
+        return Vec::new();
+    }
+    (0..count)
+        .map(|k| at + 8 + k * size)
+        .take_while(|r| r + 24 <= psv.len())
+        .filter(|r| word(r + 16) == TEXTURE_CUBE_ARRAY)
+        .map(|r| word(r + 8))
+        .collect()
+}
+
+#[cfg(test)]
+#[test]
+fn a_container_says_which_textures_are_arrays_of_cubes() {
+    // No runtime info; a 2D array, an array of cubes and a constant buffer.
+    let words = [0u32, 3, 24, 3, 1, 324, 324, 7, 0, 3, 1, 325, 325, 9, 0, 2, 0, 9, 9, 13, 0];
+    let psv: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    assert_eq!(cube_arrays(&psv), [325]);
+    // A part cut short names what is whole.
+    for end in 0..psv.len() {
+        assert_eq!(cube_arrays(&psv[..end]).len(), usize::from(end >= 60));
+    }
 }
 
 /// Per-element interpolation modes from a console container's `PSV0` part,
