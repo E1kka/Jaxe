@@ -435,8 +435,16 @@ fn lighting_variants(src: &Path, root: &Path) {
                 "JAXE_GI_CLEAR=1",
                 "JAXE_AGE_GUARD=1",
                 "JAXE_GI_HALF_CLEAR=1",
-                "JAXE_RT_OFF_INDIRECT=1",
             ];
+            let dest = pack.join("gather-single").join(&key[..16]);
+            if pack.ends_with("fast-cs") {
+                compile_variant(&compiler, "fast-cs", hash, &dest, &["JAXE_GATHER_SINGLE=1"]);
+            } else {
+                let mut single = flags.clone();
+                single.push("JAXE_GATHER_SINGLE=1");
+                compile_variant(&compiler, "finalgather", hash, &dest, &single);
+            }
+            flags.push("JAXE_RT_OFF_INDIRECT=1");
             for folder in ["rt-off-indirect", "rt-off-world"] {
                 if folder == "rt-off-world" {
                     flags.push("JAXE_WORLD_LIGHTING=1");

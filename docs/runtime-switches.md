@@ -185,6 +185,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_DRIVE_STEP` | [benchfly.rs](../crates/jaxe-hle/src/benchfly.rs) |
 | `JAXE_DRIVE_TAPS` | [benchfly.rs](../crates/jaxe-hle/src/benchfly.rs) |
 | `JAXE_DRIVE_UP` | [benchfly.rs](../crates/jaxe-hle/src/benchfly.rs) |
+| `JAXE_DRIVING_TRIALS` | [hooks.rs](../apps/jaxe/src/hooks.rs), [config.rs](../crates/jaxe-core/src/config.rs), [make.rs](../crates/jaxe-gpu/src/pipeline/make.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_DROP_UNBUILT_RT` | [rt.rs](../crates/jaxe-gpu/src/rt.rs) |
 | `JAXE_DSP_FMA` | [dsp.rs](../crates/jaxe-hle/src/modules/dsp.rs) |
 | `JAXE_DSP_PREP` | [dsp.rs](../crates/jaxe-hle/src/modules/dsp.rs) |
@@ -282,6 +283,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_FULL_SIZE_REFLECTIONS` | [main.rs](../apps/jaxe/src/main.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GAME_DIR` | [tests.rs](../apps/jaxe/src/fast_sim/tests.rs), [hooks.rs](../apps/jaxe/src/hooks.rs), [loading_stream.rs](../apps/jaxe/src/hooks/loading_stream.rs), [main.rs](../apps/jaxe/src/main.rs), [config.rs](../crates/jaxe-core/src/config.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GAME_HZ` | [dxgi.rs](../crates/jaxe-gpu/src/dxgi.rs) |
+| `JAXE_GATHER_SINGLE` | [build.rs](../apps/jaxe/build.rs) |
 | `JAXE_GEOMETRY_CHUNK_MB` | [pieces.rs](../crates/jaxe-gpu/src/pieces.rs) |
 | `JAXE_GI_CLEAR` | [build.rs](../apps/jaxe/build.rs) |
 | `JAXE_GI_HALF_CLEAR` | [build.rs](../apps/jaxe/build.rs) |
@@ -293,6 +295,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_GPU_BCPACK` | [gpu_decode.rs](../crates/jaxe-gpu/src/gpu_decode.rs) |
 | `JAXE_GPU_ERROR` | [rebar.rs](../crates/jaxe-gpu/src/rebar.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GPU_PROFILE_SHOWN` | [perf.rs](../crates/jaxe-gpu/src/overlay/perf.rs), [threads.rs](../crates/jaxe-gpu/src/overlay/threads.rs), [jaxe.ps1](../release/jaxe.ps1) |
+| `JAXE_GPU_RECOVERY` | [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GPU_TIMING` | [host.rs](../crates/jaxe-gpu/src/host.rs), [submitahead.rs](../crates/jaxe-gpu/src/submitahead.rs) |
 | `JAXE_GPU_UPLOAD` | [radeon.rs](../crates/jaxe-gpu/src/cardmem/radeon.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [legacy_gpu.rs](../crates/jaxe-gpu/src/legacy_gpu.rs), [jaxe.ps1](../release/jaxe.ps1) |
 | `JAXE_GPU_WORK_REDUCTION` | [subrender.rs](../apps/jaxe/src/subrender.rs), [gpu_cost.rs](../crates/jaxe-gpu/src/gpu_cost.rs), [host.rs](../crates/jaxe-gpu/src/host.rs), [lighting.rs](../crates/jaxe-gpu/src/lighting.rs) |

@@ -1,5 +1,7 @@
 # Graphics performance experiments
 
+See [Driving and rendering trials](driving-trials.md) for the default texture, lighting, scheduling and GPU recovery settings and how to switch them off.
+
 Play enables `JAXE_FED_HEAP_HIGH`, `JAXE_GROUP_BARRIER_LISTS` and `JAXE_RECENT_PIPELINES` by default. The other two switches in the table remain off. Set an individual switch to `0` and restart to disable it. The group setting in [streaming and submission experiments](stream-work.md) remains independent. A gameplay benefit has yet to be verified.
 
 Play also enables `JAXE_BATCH_SIGNALS`, which batches signals and disables adaptive signaling. Set it to `0` to allow adaptive signaling where supported. `JAXE_SMEM_VEC` combines eligible shader memory reads in Play, precompilation and translation. Set it to `0` consistently across commands to disable it. The shader cache tracks the selected value.

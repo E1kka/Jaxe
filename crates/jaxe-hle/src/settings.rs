@@ -1243,7 +1243,13 @@ pub unsafe fn applying(block: *mut u8) {
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
-        let fallback = pro_detail.then(|| pro_detail_default(o.def)).flatten();
+        // Keep tree and impostor quality paired without extending object distance.
+        let tree_quality = (matches!(o.def.key, "tree_quality" | "imposter_quality")
+            && (was == 0.0 || was == 1.0)
+            && jaxe_core::config::driving().trees)
+            .then_some(2.0);
+        let fallback =
+            tree_quality.or_else(|| pro_detail.then(|| pro_detail_default(o.def)).flatten());
         match o.written().or(fallback) {
             None => o.title = Some(was),
             Some(v) => {

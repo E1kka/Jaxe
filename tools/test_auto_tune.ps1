@@ -559,6 +559,46 @@ try {
     $normal = Start-Game $s $hw
     if ($env:JAXE_RECOVERY_SESSION -or 'game: frame_rate = 60' -notin $runs[-1]) { throw 'Recovery loop' }
     'PASS Play recovery stays isolated across failure, build and profile changes'
+    $savedExtra = $s.Extra
+    $savedFG = $s.FrameGen
+    $s.Extra += ';JAXE_GPU_RECOVERY=0'
+    $disabled = Get-PlayRecovery $s $hw $hash
+    if (!$disabled -or $disabled.GpuRetry) { throw 'GPU recovery opt-out ignored' }
+    $xt.Text = $s.Extra = $savedExtra
+    $choices.FrameGen = @('Off','FSR 2x')
+    $s.FrameGen = 'FSR 2x'
+    $gpu = Start-Game $s $hw
+    $hang = '2026-12-19T15:00:10.000Z ERROR jaxe_gpu::host: queue failed; device removed: GPU hung (0x887A0006)'
+    $gpuLog = [string[]](@($boot,$world) + $frames + @($hang))
+    [IO.File]::WriteAllLines($gpu.JaxeRunLog,$gpuLog)
+    Write-PlayHistory $gpu.JaxeRunLog 'exited' $null 1 $gpu.JaxeRecovery
+    $badLog = [IO.File]::ReadAllText($gpu.JaxeRunLog)
+    $safe = Start-Game $s $hw
+    if (!$safe.JaxeRecovery.Retry -or $safe.JaxeRecovery.Retry.FrameGen -ne 'Off' -or
+        $env:JAXE_RECOVERY_SESSION -ne '1' -or $env:JAXE_DRIVING_TRIALS -ne '0' -or
+        $env:JAXE_FRAME_GENERATION -or $env:JAXE_XESS_FG -or 'game: frame_rate = 30' -notin $runs[-1] -or
+        $s.FrameRate -ne '60' -or $s.FrameGen -ne 'FSR 2x' -or
+        [IO.File]::ReadAllText($gpu.JaxeRunLog) -cne $badLog) { throw 'Hang retry failed to isolate the session' }
+    Complete-PlayRecovery $safe.JaxeRecovery $badLog 1
+    $normal = Start-Game $s $hw
+    if ($normal.JaxeRecovery.Retry -or $env:JAXE_DRIVING_TRIALS -or
+        'game: frame_rate = 60' -notin $runs[-1]) { throw 'GPU recovery loop' }
+    $plan = $normal.JaxeRecovery
+    foreach ($case in @(@($badLog,0),@(($badLog -replace '887A0006','887A0005'),1),@('GPU hung (0x887A0006)',1))) {
+        Complete-PlayRecovery $plan $case[0] $case[1]
+        if ((Get-PlayRecovery $s $hw $hash).Retry) { throw 'False GPU recovery' }
+    }
+    Save-PlayRecovery $plan $plan.Picks ([DateTimeOffset]::UtcNow.AddDays(-2).ToUnixTimeSeconds())
+    if ((Get-PlayRecovery $s $hw $hash).Retry) { throw 'Stale GPU recovery' }
+    Complete-PlayRecovery $plan $badLog 1
+    $s.FrameRate = '30'
+    if ((Get-PlayRecovery $s $hw $hash).Retry) { throw 'GPU recovery after changing settings' }
+    $s.FrameRate = '60'
+    $xt.Text = $s.Extra = $savedExtra
+    $s.FrameGen = $savedFG
+    $choices.Remove('FrameGen')
+    'PASS One-start GPU hang recovery, consumer, normal exit, stale reports and changed settings'
+
     $script:DefaultData = $DataRoot
     $script:DefaultBackups = $BackupRoot
     $script:IdentityHome = "$Root\identities"
