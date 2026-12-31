@@ -484,7 +484,13 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
         if file.ends_with(".gone") {
             let _ = std::fs::remove_dir_all(&path);
         } else if file.contains('~') {
-            if let Ok(Some(v)) = current(&path) {
+            // A copy made by hand has the manifest of the save it was made
+            // from, which is only ever read under its own folder name.
+            if let Ok(Some(v)) = current(&path)
+                && container_dir(root, &v.name)
+                    .as_os_str()
+                    .eq_ignore_ascii_case(path.as_os_str())
+            {
                 out.push((v.name, path));
             }
         } else if let Some(name) = decode(&file)
@@ -1757,6 +1763,23 @@ mod recovery_tests {
             drop(held);
             assert_eq!(current(dir).unwrap().unwrap().dir, dir.join("v8"));
             assert!(!dir.join("v6").exists() && !dir.join("v5.new").exists());
+        });
+    }
+
+    #[test]
+    fn a_copied_save_folder_is_not_a_second_save() {
+        with_slot(|slot| {
+            let root = slot.dir.parent().unwrap();
+            let folder = slot.dir.file_name().unwrap().to_str().unwrap();
+            let copy = root.join(format!("{folder} - Copy"));
+            fs::create_dir_all(copy.join("v6")).unwrap();
+            for file in [MANIFEST, "0"] {
+                let from = slot.dir.join("v6").join(file);
+                fs::copy(from, copy.join("v6").join(file)).unwrap();
+            }
+            assert_eq!(containers(root), [(slot.name.clone(), slot.dir.clone())]);
+            assert_eq!(used_bytes(root), 3);
+            assert!(copy.join("v6/0").is_file());
         });
     }
 
