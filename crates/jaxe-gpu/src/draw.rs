@@ -11465,9 +11465,12 @@ fn describe(view: Option<&View>) -> String {
             r[11],
             u64::from(d[10]) | u64::from(d[11]) << 32
         ),
-        // The first four values, as a colour rectangle's constants are.
+        // The first four values, as a colour rectangle's constants are. Not
+        // from a buffer the GPU owns: title memory has old bytes there.
         Some(View::Constant(address, size))
-            if *size >= 16 && crate::texture::committed(*address as *const u8, 16) =>
+            if *size >= 16
+                && crate::texture::committed(*address as *const u8, 16)
+                && !crate::regions::touches_taken(*address as usize, 16) =>
         {
             // Read through the kernel, not in place.
             let mut bytes = [0u8; 16];
@@ -11479,6 +11482,24 @@ fn describe(view: Option<&View>) -> String {
         }
         Some(v) => format!("{v:?}").chars().take(60).collect(),
     }
+}
+
+#[cfg(all(test, feature = "diagnostics"))]
+#[test]
+fn a_constant_preview_leaves_out_memory_the_gpu_owns() {
+    let values: Box<[f32; 8]> = Box::new(std::array::from_fn(|i| i as f32 + 0.5));
+    let at = values.as_ptr() as u64;
+    let shown = |first: u64| {
+        let text = describe(Some(&View::Constant(at + 4 * first, 16)));
+        assert!(text.starts_with("Constant("), "{text}");
+        text.contains('[')
+    };
+    // The GPU owns the last four values.
+    assert!(crate::regions::take(at as usize + 16, 16));
+    let seen = [0, 1, 3, 4].map(shown);
+    assert!(crate::regions::untake(at as usize + 16));
+    assert_eq!(seen, [true, false, false, false]);
+    assert_eq!([0, 1, 3, 4].map(shown), [true; 4]);
 }
 
 /// The console's own primitive topologies.
