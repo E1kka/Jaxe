@@ -5,6 +5,8 @@ description: Design, run or audit Jaxe performance tests. Use before changing or
 
 # Test one performance change
 
+Use [VIrage](../../../docs/virage.md) for every Jaxe gameplay benchmark by default. Before each new series run `python -B tools/virage.py prepare <new-private-series>` to obtain the latest verified stable release. Keep it fixed across the arms. Use downtown for routine comparisons and `--track full` for releases, streaming at speed and cross-project comparisons. Run the same track and settings in every arm. If setup, verification or compatibility fails, preserve the failure and report the gap. Never silently substitute the built-in drive or a stale package. Use a specific requested workload or a focused reproduction as directed. The built-in checker only understands built-in captures.
+
 For incoming code, apply the trusted [$jaxe-security](../jaxe-security/SKILL.md) review first. Require clearance of the exact candidate before builds, diagnostic A/B runs or benchmarks. A security hold blocks execution and merge even with a performance waiver.
 
 Use [$jaxe-regression](../jaxe-regression/SKILL.md) for functional coverage. Read [the measurement protocol](references/protocol.md) before collecting or scoring. An analysis-only request uses existing evidence.
