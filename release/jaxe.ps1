@@ -756,17 +756,6 @@ function Save-Settings($s) {
             $script:xt.Text = $s.Extra
         }
     }
-    # F10 > Restart the game saves its picks from a second launcher while this
-    # window stays open. Take them too, unless this window has its own edit.
-    if ($form -and [IO.File]::Exists($script:Ini)) {
-        foreach ($line in [IO.File]::ReadAllLines($script:Ini)) {
-            if ($line -notmatch '^(\w+)=(.*)$') { continue }
-            $k = $Matches[1]; $v = $Matches[2]; $last = $script:savedPicks[$k]
-            if ($v -ceq $last -or "$($s[$k])" -cne $last -or !($choices.Contains($k) -or $k -eq 'Ultrawide')) { continue }
-            $s[$k] = $v
-            Set-Val $(if ($k -eq 'Ultrawide') { 'Resolution' } else { $k })
-        }
-    }
     $s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -LiteralPath $script:Ini -Encoding UTF8
     $script:savedPicks = @{}; foreach ($k in $s.Keys) { $script:savedPicks[$k] = "$($s[$k])" }
     if ($form) { $script:savedExtra = $s.Extra }
@@ -2778,6 +2767,25 @@ function Sync-FromGame {
     # the launcher's picks as they are (the next Play writes them, and the next sync tries again).
     try { Sync-FromGameNow } catch { $false }
 }
+# F10 > Restart the game saves its picks from a second launcher while this window stays open. Take each of them once,
+# unless the window has its own edit. Not while saving: that would undo a pick the player has set back since.
+function Sync-FromRestart {
+    if ($null -eq $script:savedExtra -or !$script:savedPicks -or ![IO.File]::Exists($script:Ini)) { return }
+    $saved = @{}
+    foreach ($line in [IO.File]::ReadAllLines($script:Ini)) { if ($line -match '^(\w+)=(.*)$') { $saved[$Matches[1]] = $Matches[2] } }
+    foreach ($key in @($choices.Keys | Where-Object { $_ -ne 'AmdNrFgMode' })) {
+        # These are one choice in two picks: an edit of either keeps both.
+        $pair = switch ($key) { 'Resolution' { 'Resolution','Ultrawide' } 'FrameGen' { 'FrameGen','AmdNrFgMode' } default { $key } }
+        $new = @($pair | Where-Object { $saved.ContainsKey($_) -and $saved[$_] -cne $script:savedPicks[$_] })
+        if (!$new) { continue }
+        $edited = @($pair | Where-Object { "$($s[$_])" -cne "$($script:savedPicks[$_])" })
+        foreach ($k in $new) {
+            $script:savedPicks[$k] = $saved[$k]
+            if (!$edited) { $s[$k] = $saved[$k] }
+        }
+        if (!$edited) { foreach ($k in $pair) { Set-Val $k } }
+    }
+}
 function Sync-FromGameNow {
     if (-not $TitleId) { return $false }
     $dir = Join-Path $DataRoot "$TitleId"
@@ -2788,6 +2796,7 @@ function Sync-FromGameNow {
     foreach ($line in [IO.File]::ReadAllLines($wroteFile)) { if ($line -match '^(\w+)=(.*)$') { $wrote[$Matches[1]] = $Matches[2] } }
     # The launcher's picks as its window shows them (a pick changed there and not yet played counts as changed).
     if ($boxes) { try { Read-Form } catch { } }
+    Sync-FromRestart
     $now = (Get-Launch $hw $s).Game
     $flareMap = @{}
     foreach ($v in $FlareChoices) { if ($v -ne 'Profile') { $flareMap[$v] = $v } }
@@ -13050,6 +13059,7 @@ function Invoke-PortableTransfer([switch]$Shaders) {
             Show-Msg "$label ($count)" | Out-Null
         } elseif ($restore) {
             $saved = Import-PortableProfile $path $s
+            foreach ($k in $s.Keys) { $script:savedPicks[$k] = "$($s[$k])" }
             $script:ready = $false
             try { foreach ($k in @($choices.Keys)) { Set-Val $k } } finally { $script:ready = $true }
             if ([string]$s.Theme -ne $script:CurTheme) { Switch-Theme ([string]$s.Theme) }

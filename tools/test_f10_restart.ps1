@@ -65,6 +65,8 @@ function Restart-FromF10 {
         [void](Sync-FromGame)
         Set-GameSettings (Get-Launch $hw $s).Game
     } finally { $script:s = $window; $script:choices = $rows; $script:savedExtra = $extra; $script:savedPicks = $picks }
+    # The player comes back to the window.
+    [void](Sync-FromGame)
 }
 try {
     foreach ($path in $Bin, (Split-Path $file)) { [void][IO.Directory]::CreateDirectory($path) }
@@ -100,6 +102,24 @@ try {
     $s.D_reflection_quality = 'high'
     Invoke-Play
     if ((Get-InFile 'reflection_quality') -ne 'high' -or (Load-Settings).D_reflection_quality -ne 'high') { throw 'A newer edit in the window lost to F10' }
+    # So is a pick set back to what it was before F10.
+    Open-Window
+    $row = $s.D_reflection_quality; $old = Get-InFile 'reflection_quality'
+    Set-F10 'reflection_quality' 'low'
+    Restart-FromF10
+    if ($s.D_reflection_quality -ne 'low') { throw 'The window did not take the pick from F10' }
+    $s.D_reflection_quality = $row
+    Invoke-Play
+    if ($s.D_reflection_quality -ne $row -or (Get-InFile 'reflection_quality') -ne $old) { throw 'A pick set back in the window lost to F10' }
+    # Resolution and Ultrawide are one choice: an edit of one is not mixed with the other from F10.
+    Open-Window
+    $script:choices = $rows + @{ Resolution = @('1080p','1440p') }
+    $s.Resolution = '1080p'
+    Save-Settings $s
+    [IO.File]::WriteAllText($Ini, ([IO.File]::ReadAllText($Ini) -replace '(?m)^Ultrawide=[^\r\n]*', 'Ultrawide=3440x1440'))
+    $s.Resolution = '1440p'
+    Sync-FromRestart
+    if ($s.Resolution -ne '1440p' -or $s.Ultrawide -ne 'Off') { throw 'An edited resolution was mixed with an ultrawide size from F10' }
     # So is a new preset, and other picks stay as they are.
     Open-Window
     $s.D_particle_quality = 'low'
