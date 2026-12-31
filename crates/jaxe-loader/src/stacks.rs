@@ -9,14 +9,15 @@ use windows_sys::Wdk::System::Threading::{
 };
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, LocalFree};
 use windows_sys::Win32::System::Diagnostics::Debug::{
-    CONTEXT, CONTEXT_FULL_AMD64, GetThreadContext,
+    CONTEXT, CONTEXT_FULL_AMD64, GetThreadContext, ReadProcessMemory,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcessId, GetCurrentThreadId, GetThreadDescription, OpenThread, ResumeThread,
-    SuspendThread, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION, THREAD_SUSPEND_RESUME,
+    GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, GetThreadDescription, OpenThread,
+    ResumeThread, SuspendThread, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION,
+    THREAD_SUSPEND_RESUME,
 };
 
 use crate::crash::{MAX_FRAMES, locate, unwind_into};
@@ -138,9 +139,6 @@ fn frames_of(thread: HANDLE) -> (Vec<u64>, (i32, i32)) {
     if status != 0 || info.teb.is_null() {
         return (frames, (0, 0));
     }
-    // SAFETY: the TEB of a live thread of this process: its NT_TIB holds
-    // the stack base at +8 and the stack limit at +0x10.
-    let (high, low) = unsafe { (info.teb.add(1).read(), info.teb.add(2).read()) };
     // SAFETY: zeroed is a valid CONTEXT.
     let mut context = Aligned(unsafe { std::mem::zeroed() });
     context.0.ContextFlags = CONTEXT_FULL_AMD64;
@@ -151,7 +149,19 @@ fn frames_of(thread: HANDLE) -> (Vec<u64>, (i32, i32)) {
         if SuspendThread(thread) == u32::MAX {
             return (frames, (info.priority, info.base_priority));
         }
-        if GetThreadContext(thread, &mut context.0) != 0 {
+        // The TEB's NT_TIB: the stack base at +8, the limit at +0x10. The
+        // thread may have ended since the query and its TEB be gone, so the
+        // system copies the two words and says whether it could.
+        let mut bounds = [0usize; 2];
+        let read = ReadProcessMemory(
+            GetCurrentProcess(),
+            info.teb.wrapping_add(1).cast(),
+            (&raw mut bounds).cast(),
+            size_of_val(&bounds),
+            std::ptr::null_mut(),
+        );
+        let [high, low] = bounds;
+        if read != 0 && GetThreadContext(thread, &mut context.0) != 0 {
             unwind_into(context.0, low, high, &mut frames);
         }
         ResumeThread(thread);
@@ -185,5 +195,63 @@ fn name_of(thread: HANDLE) -> String {
         let text = String::from_utf16_lossy(std::slice::from_raw_parts(name, len));
         LocalFree(name.cast::<c_void>());
         text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::io::AsRawHandle;
+    use std::process::{Command, Stdio};
+
+    #[test]
+    fn a_waiting_thread_has_frames() {
+        let (stop, wait) = std::sync::mpsc::channel::<()>();
+        let (ready, started) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            ready.send(()).unwrap();
+            let _ = wait.recv();
+        });
+        started.recv().unwrap();
+        let (frames, _) = frames_of(thread.as_raw_handle());
+        drop(stop);
+        thread.join().unwrap();
+        assert!(frames.len() > 1, "{frames:x?}");
+    }
+
+    /// A thread that ends after the query leaves a TEB address with nothing
+    /// behind it. Another process's thread gives such an address every time.
+    #[test]
+    fn a_thread_whose_teb_is_gone_has_no_frames() {
+        let mut child = Command::new("cmd")
+            .args(["/c", "pause"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        // SAFETY: a snapshot of the system's threads, read into a sized entry.
+        let thread = unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            let mut entry: THREADENTRY32 = std::mem::zeroed();
+            entry.dwSize = size_of::<THREADENTRY32>() as u32;
+            let mut more = Thread32First(snapshot, &mut entry) != 0;
+            while more && entry.th32OwnerProcessID != child.id() {
+                more = Thread32Next(snapshot, &mut entry) != 0;
+            }
+            CloseHandle(snapshot);
+            assert!(more, "the child has no thread");
+            OpenThread(
+                THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION,
+                0,
+                entry.th32ThreadID,
+            )
+        };
+        assert!(!thread.is_null());
+        let (frames, _) = frames_of(thread);
+        // SAFETY: we opened it.
+        unsafe { CloseHandle(thread) };
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(frames.is_empty(), "{frames:x?}");
     }
 }
