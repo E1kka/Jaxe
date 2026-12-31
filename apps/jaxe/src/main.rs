@@ -175,6 +175,9 @@ enum Command {
         /// Actually start the title. Without it, stop after binding.
         #[arg(long)]
         execute: bool,
+        /// The launcher verified VISE in bin for this Windows RADV launch.
+        #[arg(long, hide = true, requires = "execute")]
+        radv_vise: bool,
         /// Console profile. PS5 Pro selects the game's graphics preset on Series X hardware.
         #[arg(long, value_enum, default_value_t = Console::SeriesX)]
         console: Console,
@@ -443,6 +446,7 @@ fn main() -> Result<()> {
             unimplemented,
             strict,
             execute,
+            radv_vise,
             console,
             stream_budget,
             card_budget,
@@ -462,6 +466,9 @@ fn main() -> Result<()> {
             };
             if execute {
                 jaxe_gpu::session::boot("start");
+                if radv_vise {
+                    mods::load_radv_vise();
+                }
                 advisor::check();
                 mods::load_mfg();
                 mods::load_mods();

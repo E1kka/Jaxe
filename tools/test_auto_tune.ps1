@@ -547,6 +547,30 @@ try {
         [void](Start-Game $radv $hw)
         if ($script:lastEngine -ne "$folder\jaxe.exe" -or [IO.File]::ReadAllText($script:lastEngine) -ne 'test engine' -or
             [IO.File]::ReadAllText("$folder\D3D12\D3D12Core.dll") -ne 'sdk') { throw 'Incorrect RADV Play directory' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV loaded VISE with the menu off' }
+        $radv.ModMenu = 'On'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -notcontains '--radv-vise' -or
+            [array]::IndexOf($script:lastArguments, '--radv-vise') -ge [array]::IndexOf($script:lastArguments, '--') -or
+            !($runs[-1] -match '^vise: .*menu key: F8') -or (Test-Path -LiteralPath "$folder\xinput1_4.dll")) {
+            throw 'RADV Play did not select the shared VISE installation and saved key'
+        }
+        $radv.GraphicsDriver = 'DX12'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise' -or !($runs[-1] -match '^vise: .*menu key: F8')) {
+            throw 'Switching to DX12 changed the key or requested a second VISE load'
+        }
+        $radv.GraphicsDriver = 'RADV (Experimental)'
+        $script:viseAvailable = $false
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV requested VISE after failed deployment' }
+        $script:viseAvailable = $true
+        $radv.Multiplayer = 'On'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV requested VISE in multiplayer' }
+        $radv.Multiplayer = 'Off'
+        $radv.ModMenu = 'Off'
+        Write-Output 'PASS RADV shares the verified VISE installation and respects the menu setting, deployment failure and multiplayer'
         [IO.File]::WriteAllText("$folder\dxgi.dll", 'corrupt')
         $script:lastEngine = $null
         [void](Start-Game $radv $hw)
