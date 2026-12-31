@@ -57,6 +57,7 @@ function Measure-RunFps($log) {
 }
 function Start-Process($FilePath,$RedirectStandardError,$ArgumentList) {
     if ($FilePath -eq 'powershell') { $script:watchers++; return }
+    $script:lastEngine = $FilePath
     $script:lastArguments = $ArgumentList
     $script:lastStartupProfile = $env:JAXE_STARTUP_PROFILE
     if ($env:JAXE_INPUT_SCRIPT -and $env:JAXE_DATA_DIR -ne $DataRoot) { throw 'Tune used the benchmark data folder' }
@@ -528,7 +529,31 @@ try {
     [void][IO.Directory]::CreateDirectory($Bin)
     [IO.File]::WriteAllText($Exe,'test engine')
     [IO.File]::WriteAllText("$Root\$GameExeName",'test title')
+    & {
+        $radv = @{}
+        foreach ($key in $s.Keys) { $radv[$key] = $s[$key] }
+        $radv.GraphicsDriver = 'RADV (Experimental)'
+        $folder = "$Bin\radv"
+        [void][IO.Directory]::CreateDirectory($folder)
+        [void][IO.Directory]::CreateDirectory("$Bin\D3D12")
+        [IO.File]::WriteAllText("$Bin\D3D12\D3D12Core.dll", 'sdk')
+        $hashes = @{}
+        foreach ($dll in 'd3d12.dll','d3d12core.dll','dxgi.dll','amdxc64.dll','vulkan-1.dll','vulkan_radeon.dll','z-1.dll') {
+            [IO.File]::WriteAllText("$folder\$dll", $dll)
+            $hashes[$dll] = Get-Sha256 "$folder\$dll"
+        }
+        [IO.File]::WriteAllText("$folder\sha256.json", ($hashes | ConvertTo-Json))
+        function Get-RadvFsrProvider {}
+        [void](Start-Game $radv $hw)
+        if ($script:lastEngine -ne "$folder\jaxe.exe" -or [IO.File]::ReadAllText($script:lastEngine) -ne 'test engine' -or
+            [IO.File]::ReadAllText("$folder\D3D12\D3D12Core.dll") -ne 'sdk') { throw 'Incorrect RADV Play directory' }
+        [IO.File]::WriteAllText("$folder\dxgi.dll", 'corrupt')
+        $script:lastEngine = $null
+        [void](Start-Game $radv $hw)
+        if ($script:lastEngine -or $script:messages[-1] -notmatch 'dxgi.dll') { throw 'Corrupt RADV pack accepted' }
+    }
     $session = Start-Game $s $hw
+    if ($script:lastEngine -ne $Exe) { throw 'DX12 did not return to the native engine' }
     if (!$session.JaxeRecovery) { throw 'Play did not track the configuration' }
     $boot = '2026-12-19T15:00:00.000Z  INFO jaxe_gpu::session: boot stage=title elapsed_ms=400'
     $frames = @(1..3 | ForEach-Object { "2026-12-19T15:00:0$_.000Z  INFO jaxe_gpu::host: 30.0 fps, 33.3 ms/frame (test), 7000 draws/frame" })

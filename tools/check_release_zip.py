@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
+from stage_radv import SOURCES, check_radv
+
 
 QUICKSAVE_FILES = (
     "build.ps1", "quicksave.patch", "README.md", "source/LICENSE", "source/README.md",
@@ -61,6 +63,8 @@ def check_release(path, *, tag=None):
             if required not in names or not (root / required).is_file():
                 raise ValueError(f"missing extracted file {required}")
         launcher = (root / "jaxe.ps1").read_bytes()
+        if not nvidia and b"function Initialize-DriverEngine(" in launcher:
+            check_radv(root, names, path.with_name(SOURCES))
         if b"spotify-radio-bridge" in launcher.lower():
             raise ValueError("remove the Spotify Radio download from the packaged launcher")
         if b"$PSScriptRoot\\launcher\\" in launcher:

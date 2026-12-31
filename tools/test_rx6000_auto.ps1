@@ -36,6 +36,13 @@ try {
     [void][IO.Directory]::CreateDirectory($shaders)
     [IO.File]::WriteAllText($shader,'fixture')
     if ((Select-PlayEngine $hw $auto) -ne $ExeRx6000) {throw 'Missing stamp'}
+    foreach ($engine in 'Auto','RX 6000 build') {
+        $radv = @{Engine=$engine;GraphicsDriver='RADV (Experimental)'}
+        Use-Engine $hw $radv
+        if ($Exe -ne $ExeMain -or (Test-Rx6000Package $hw $radv)) {throw "RADV used legacy files for $engine"}
+        $radv.GraphicsDriver = 'DX12 (Default)'
+        if ($radv.Engine -ne $engine -or (Select-PlayEngine $hw $radv) -ne $ExeRx6000) {throw 'Lost DX12 preference'}
+    }
     Set-Content $Rx6000Stamp '1'
     if ((Select-PlayEngine $hw $auto) -ne $ExeRx6000) {throw 'Stale stamp'}
     Set-Content $Rx6000Stamp $Rx6000Ver
@@ -79,6 +86,7 @@ try {
         Remove-Item -LiteralPath $shader
         if (Test-Rx6000Package $hw $Defaults) { throw 'Empty shader directory accepted' }
         Remove-Item -LiteralPath $shaders
+        Use-Engine $hw @{Engine='RX 6000 build';GraphicsDriver='RADV (Experimental)'}
         Use-Engine $hw @{Engine='Newest'}
         Use-Engine $hw @{Engine='Auto';_Bench=1}
         if ($calls.Fetch -or $calls.Warn) { throw 'Tried to repair an unused package' }

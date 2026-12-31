@@ -2,24 +2,48 @@
 
 ## Choose a driver
 
-**Graphics → Picture → Graphics driver** defaults to **DX12 (Default)**. On Windows with an AMD GPU and
-the newest standard engine, **RADV (Experimental)** runs D3D12 through vkd3d-proton and Mesa RADV over
-the installed AMD kernel driver. Performance and memory use vary. No system driver is installed.
+The standard Windows ZIP includes RADV. **DX12 (Default)** still uses your installed driver.
+On an AMD GPU, select **Graphics → Picture → Graphics driver → RADV (Experimental)** and press
+**Play** or **Compile**. No separate download, system driver installation or engine change is needed.
 
-1. Extract a trusted x64 driver pack into `bin\radv` in the launcher folder. The seven files directly
-   in that folder are `d3d12.dll`, `d3d12core.dll`, `dxgi.dll`, `vulkan-1.dll`, `vulkan_radeon.dll`,
-   `amdxc64.dll` and `z-1.dll`. A bundled `sha256.json` maps each file name to its SHA-256 digest.
-   It checks integrity only. Keep the driver files out of the main `bin` directory.
-2. Select **RADV (Experimental)** before Play or Compile. Jaxe copies the selected engine and required
-   runtime files into the driver folder. The first launch prepares RADV pipelines. Later launches reuse
-   the existing driver files and caches. Replacing the driver can invalidate its pipeline cache.
-3. Open the full **F1** panel. **GPU Driver** appears below **GPU Profile** and reports the active runtime.
-   Choose **DX12 (Default)** and relaunch to return to the native driver. The RADV pack can stay in place.
+- Jaxe runs D3D12 through vkd3d-proton and Mesa RADV over the installed AMD kernel driver.
+  It automatically uses the newest standard engine and shaders, even with an RX 6000 preference.
+- Allow the first launch to prepare pipelines. Open **F1** and check **GPU Driver** below **GPU Profile**.
+  Jaxe shares shader lists and keeps pipeline blobs separate. Driver changes can invalidate those blobs.
+- To switch back, choose **DX12 (Default)** and relaunch. Your previous engine preference still applies.
+  Keep the driver DLLs in `bin\radv`. Moving them up to `bin` can override DX12.
 
-The optional driver pack is separate from the launcher. Self-build instructions are below. The launcher
-uses the shared shader lists and keeps driver-specific pipeline blobs in separate folders. Bin-local
-mod and upscaler proxies may not work in the isolated folder. Anti-Lag 2 can disable itself during
-loading. See [#827](https://github.com/JaxeMaster/Jaxe/issues/827).
+Performance and memory use vary. Bin-local mod and upscaler proxies may not work in the isolated
+folder. Anti-Lag 2 can disable itself during loading. See [#827](https://github.com/JaxeMaster/Jaxe/issues/827).
+
+## Stage a standard Windows release
+
+The [local runtime](../../release/radv) contains the patched Mesa driver, zlib, two Jaxe shims
+and notices. The x64 build uses Clang 19.1.5 and Meson 1.10.1 with the patches below. Prepare a
+separate INPUTS folder with four files. This is a maintainer step only.
+
+1. Extract `x64/d3d12.dll` and `x64/d3d12core.dll` from the [vkd3d-proton 3.2 release](https://github.com/HansKristian-Work/vkd3d-proton/releases/tag/v3.2)
+   and `x64/dxgi.dll` from [DXVK 3.2.1](https://github.com/doitsujin/dxvk/releases/tag/v3.2.1) directly into INPUTS.
+2. Run `python -B tools/radv-windows/prepare_sources.py INPUTS` to download the matching source
+   archives from GitHub and assemble the pinned `radv-sources.zip`. You can also reuse the three
+   DLLs and source ZIP from a matching Jaxe release.
+
+Start with a clean staging directory containing `bin\jaxe.exe` and the standard Agility SDK.
+From the repository root run `python -B tools/stage_radv.py INPUTS STAGE` before zipping the contents
+of STAGE. The tool reads only the pinned files in [package.json](package.json) from the repository and INPUTS.
+It writes the seven DLLs and a generated SHA-256 manifest under `bin/radv`, the notices under
+`licenses/radv` and `radv-sources.zip` beside STAGE. A conflicting file stops staging. Use a fresh
+directory for changed inputs. Never stage from an active install.
+
+Keep `radv-sources.zip` beside the playable ZIP for `tools/check_release_zip.py` on both Windows and Linux.
+Publish both on the same release page and include both in the checksum list. The source archive
+contains the unmodified vkd3d-proton 3.2 source and recursive submodules with extraction and build
+instructions. Players only need the playable ZIP.
+
+For a new driver build follow the instructions below.
+Verify the upstream downloads and local build, refresh notices and corresponding source, and review
+the pins together. The release checker uses the repository pins independently of the in-package manifest.
+The launcher stages the engine and SDK on demand. Leave those runtime copies out of the driver pack.
 
 ## State
 
@@ -136,7 +160,7 @@ tested.
    `glslang.exe` to `glslangValidator.exe` if the build expects the old binary name.
 4. Add `d3d12.dll` and `d3d12core.dll` of [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) 3.2 (x64)
    and `dxgi.dll` of [DXVK](https://github.com/doitsujin/dxvk) 3.2.1 (x64) to the output folder.
-5. Place the seven DLLs in `bin\radv` as described above. Keep the release Agility SDK in
+5. For a local build place the seven DLLs in `bin\radv` and refresh any existing `sha256.json`. Keep the release Agility SDK in
    `bin\D3D12`. The launcher places a copy of `D3D12Core.dll` in `bin\radv\D3D12` for presentation.
 
 For FSR 4 the launcher looks for a signed `amdxcffx64.dll` in the selected AMD adapter's Windows
