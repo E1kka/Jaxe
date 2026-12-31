@@ -86,7 +86,11 @@ $Rx6000Sha = '2C0AABCA62C44169E2B4016985F795810D4C69D9E993C1D6DCDE1AE9C1F79C8A'
 # RX 6000 package wanted (Auto on RX 6000, or picked). Select-PlayEngine runs the NEWEST exe with that shader package
 # on RX 6000 Auto once engine 3 is installed (2026-12-17, user: newest engine by default); the old exe only when
 # picked or while the engine download is missing.
-function Test-WantOldEngine($hw, $s) { -not $s.Contains('_Bench') -and ($s.Engine -eq 'RX 6000 build' -or ($s.Engine -ne 'Newest' -and $hw.Gen -eq 'RDNA2')) }
+function Test-WantOldEngine($hw, $s) {
+    # RADV needs the standard executable and shaders. Leave the saved DX12 preference alone.
+    if ($s.GraphicsDriver -eq 'RADV (Experimental)' -or $s.Contains('_Bench')) { return $false }
+    return $s.Engine -eq 'RX 6000 build' -or ($s.Engine -ne 'Newest' -and $hw.Gen -eq 'RDNA2')
+}
 function Test-Rx6000Package($hw, $s, $Directory = $Bin) {
     if (!(Test-WantOldEngine $hw $s) -or ![IO.File]::Exists((Join-Path $Directory 'jaxe-rx6000.exe'))) { return $false }
     # An interrupted install can leave the exe and stamp without any shaders.
@@ -169,12 +173,12 @@ function Initialize-DriverEngine($settings, $engine, $adapter) {
         return $engine
     }
     if (!$adapter.IsAMD -or $engine -ne $ExeMain -or $script:IrradianceLimit) {
-        $reason = 'RADV requires an AMD GPU and the newest standard engine. Select DX12 or change the engine to Newest.'
+        $reason = 'RADV needs an AMD GPU and the standard launcher. Select DX12 to continue.'
         if ($NoGui) { throw $reason }
         throw (TL 'msg.radvHardware' $reason)
     }
     $folder = [IO.Path]::GetDirectoryName($selected)
-    $missing = 'RADV needs the optional Windows driver pack in bin\radv. Extract the complete pack there or select DX12 in Graphics.'
+    $missing = 'The bundled RADV files are missing or damaged. Extract the full Jaxe release again or select DX12 in Graphics.'
     if (!$NoGui) { $missing = TL 'msg.radvPackage' $missing }
     if (![IO.Directory]::Exists($folder) -or ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint)) { throw $missing }
     $manifest = Join-Path $folder 'sha256.json'
@@ -919,7 +923,7 @@ function Invoke-Tune($target) {
     try {
         if ($f) { $f.Hide() }
         Set-Content -LiteralPath $tuneInput -Value @('45s press A', '60s press A', '75s press A', '90s press A', '20s stick r 0.6 0') -Encoding ASCII
-        $trial = $hw.Gen -eq 'RDNA3' -and $s.FsrVersion -eq 'Auto' -and $s.Engine -ne 'RX 6000 build'
+        $trial = $hw.Gen -eq 'RDNA3' -and $s.FsrVersion -eq 'Auto' -and ($s.Engine -ne 'RX 6000 build' -or $s.GraphicsDriver -eq 'RADV (Experimental)')
         $display = Get-ProfileDisplay $hw $s
         $scale = $s.UpscaleQuality
         if (!$scale -or $scale -eq 'Profile') {
@@ -1510,7 +1514,7 @@ function Set-StreamPolicy($hw, $s, $console, $e, $oldEngine = $false) {
 # soft-bloom variant must not block the independent glare, ghost or halo controls.
 function Get-LensEffectsIssue($hw, $s) {
     $engine = Select-PlayEngine $hw $s
-    if ($s.Engine -eq 'RX 6000 build') { return 'lens.newest' }
+    if ($s.Engine -eq 'RX 6000 build' -and $s.GraphicsDriver -ne 'RADV (Experimental)') { return 'lens.newest' }
     if (!(Test-FlareEngine $engine 'JAXE_STARBURST')) {
         if ($engine -ne $ExeMain) { return 'lens.newest' }
         return 'lens.update'
@@ -5286,7 +5290,7 @@ $BenchPreset = [ordered]@{
 # not the one RX 6000 cards play on, so its fps is not what they get in play. Asked every time, accepted by holding
 # the button down for 3 s so it is read, not clicked away.
 function Confirm-Rx6000Bench($hw, $s) {
-    if ($NoGui -or $s.Engine -ne 'RX 6000 build') { return $true }
+    if ($NoGui -or $s.Engine -ne 'RX 6000 build' -or $s.GraphicsDriver -eq 'RADV (Experimental)') { return $true }
     $dlg = New-UiDialog 'Benchmark on RX 6000' 560
     $sp = New-Stack
     $t1 = New-Tb 'The benchmark does not run on the RX 6000 engine.' 15 'TextBrush' 'SemiBold' -Wrap
@@ -6936,6 +6940,13 @@ function Install-LauncherFiles($source, [string]$build, [scriptblock]$Restart) {
     foreach ($required in 'jaxe.ps1','bin\jaxe.exe','jaxe Launcher.cmd') {
         if (![IO.File]::Exists("$source\$required")) { throw "The package is missing $required." }
     }
+    if ([IO.Directory]::Exists("$source\bin\radv")) {
+        foreach ($dir in "$Root\bin","$Root\bin\radv") {
+            if ([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Cannot update RADV through a directory link at $dir."
+            }
+        }
+    }
     # Some older archives shipped the previous build's version.txt.
     [IO.File]::WriteAllText("$source\version.txt", $build, [Text.Encoding]::ASCII)
     $keep = 'jaxe.ini','profiles.json','winpos.json','data','backups','cache','logs','ultrawide','mods'
@@ -6975,6 +6986,11 @@ function Install-LauncherFiles($source, [string]$build, [scriptblock]$Restart) {
             $to = Join-Path $Root $rel
             if ([IO.Directory]::Exists($to)) { throw "A directory is in the way of $rel." }
             if ([IO.File]::Exists($to)) {
+                # Mesa includes the DLL write time in its pipeline cache key.
+                if ($rel -like 'bin\radv\*.dll' -and
+                    !([IO.File]::GetAttributes($to) -band [IO.FileAttributes]::ReparsePoint) -and
+                    (Get-FileHash -LiteralPath $to -ErrorAction Stop).Hash -eq
+                    (Get-FileHash -LiteralPath "$source\$rel" -ErrorAction Stop).Hash) { continue }
                 [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$backup\$rel"))
                 [IO.File]::Move($to, "$backup\$rel")
                 $saved.Push($rel)
@@ -8799,7 +8815,7 @@ $help = @{
     PackApu        = "Use one Opus decoding worker on CPUs with up to four fast cores."
     PackDsp        = "Use one reverb worker on CPUs with up to four fast cores. Explicit audio switches take priority."
     LegacyGpu      = "Auto adds experimental GTX 10 and Vega 56/64 support. Experimental also tries memory and upload tuning, GTX 16 lighting and Polaris shader changes. On supported 4 GB NVIDIA cards it uses lower detail, 30 FPS, RT off and estimated indirect light. RTX can use installed DLSS. Off restores the previous behavior. Restart after changing."
-    GraphicsDriver = "DX12 uses your installed driver. RADV is experimental for AMD on Windows. Extract the optional driver pack into bin\radv. The first launch prepares driver pipelines and can use more memory. Switch back to DX12 on the next launch. Check GPU Driver under GPU Profile in F1."
+    GraphicsDriver = "DX12 uses your installed driver. The bundled experimental RADV driver uses the newest standard engine automatically on AMD GPUs under Windows. The first launch prepares driver pipelines and can use more memory. Switch back to DX12 on the next launch. Check GPU Driver under GPU Profile in F1."
     GenericProfile = "Use the generic GPU profile on this PC. Switch it off to restore your previous selection. Hardware safety checks still apply."
     Extra          = "For testing: KEY=value pairs separated by ';' (only JAXE_ names), applied last over everything above. Leave empty unless told what to put here. Typing a JAXE_ name suggests switches; the Switches button lists them all."
     AmdNrEnabled      = "Loads AMD-NR (3zwr1/AMD-NR---OptiScaler Alpha0.3.5.8.32) alongside the game for XeSS frame generation from 2x up to 6x, Mochi / lmxxf / Daniel NeuralHub neural rendering, FSR 4 Fast, RTGI, GI and AMD Look.`nOffline single-player only. Disabled automatically during benchmarks. Requires downloading the AMD-NR Suite once."
@@ -14364,7 +14380,7 @@ function Show-Tier([switch]$FromEdit) {
     $selectedEngine = Select-PlayEngine $hw $s
     Update-ShaderOptimizerView $selectedEngine
     if ($boxes['D_global_illumination_quality']) { Set-Val 'D_global_illumination_quality' }
-    $script:flareVisible = $s.Engine -ne 'RX 6000 build' -and (Test-FlareEngine $selectedEngine)
+    $script:flareVisible = ($s.Engine -ne 'RX 6000 build' -or $s.GraphicsDriver -eq 'RADV (Experimental)') -and (Test-FlareEngine $selectedEngine)
     if (!$script:searchActive) { Update-LensEffectsView }
     Update-NeuralView
     $preview = $null

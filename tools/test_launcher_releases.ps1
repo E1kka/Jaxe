@@ -213,6 +213,14 @@ try {
         Write-Fixture "$Root\$name" 'current'
         Write-Fixture "$source\$name" 'older'
     }
+    foreach ($dir in $Root,$source) {
+        Write-Fixture "$dir\bin\radv\vulkan_radeon.dll" 'unchanged'
+    }
+    $driver = "$Root\bin\radv\vulkan_radeon.dll"
+    $stamp = [datetime]::UtcNow.AddDays(-3)
+    [IO.File]::SetLastWriteTimeUtc($driver, $stamp)
+    Write-Fixture "$Root\bin\radv\dxgi.dll" 'old'
+    Write-Fixture "$source\bin\radv\dxgi.dll" 'new'
     Write-Fixture "$Root\bin\shader-replace\only-new" 'new shader'
     Write-Fixture "$source\bin\shader-replace\only-old" 'old shader'
     Write-Fixture "$Root\bin\scripts\mod" 'custom'
@@ -264,6 +272,7 @@ try {
     try { Install-Update $old } finally { $handle.Dispose() }
     if ($message -notlike '*previous version was restored*' -or $restarts) { throw "Recovery failed. $message" }
     foreach ($name in 'version.txt','bin\jaxe.exe','jaxe.ps1','jaxe Launcher.cmd') { Assert-Text $name 'current' }
+    Assert-Text 'bin\radv\dxgi.dll' 'old'
     Assert-Text 'bin\shader-replace\only-new' 'new shader'
     if (Test-Path "$Root\bin\shader-replace\only-old") { throw 'Mixed shaders after failure' }
     $script:failRestart = $true
@@ -289,6 +298,8 @@ try {
     Install-Update $old
     if ($restarts -ne 1) { throw "Expected one restart. $message" }
     Assert-Text 'version.txt' '2026.12.06.13'
+    Assert-Text 'bin\radv\dxgi.dll' 'new'
+    if ([IO.File]::GetLastWriteTimeUtc($driver) -ne $stamp) { throw 'Unchanged RADV driver was rewritten' }
     Assert-Text 'bin\jaxe.exe' 'older'
     Assert-Text 'jaxe.ps1' 'older'
     Assert-Text 'bin\shader-replace\only-old' 'old shader'

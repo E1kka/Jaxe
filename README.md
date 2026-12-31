@@ -662,6 +662,10 @@ For every Windows package, include `jaxe Launcher.cmd` beside the exported `jaxe
 Omit `jaxe Launcher.exe` while [#536](https://github.com/JaxeMaster/Jaxe/issues/536) is under investigation.
 Follow the [managed Kerosene build instructions](release/kerosene-patched/README.md) to stage its matching menu, patch and notices.
 
+For the standard Windows release, [stage the bundled AMD RADV runtime](tools/radv-windows/README.md#stage-a-standard-windows-release)
+with `python -B tools/stage_radv.py INPUTS STAGE`. Keep `radv-sources.zip` beside the playable ZIP for validation
+and publish both with their checksums. Players only need the playable ZIP. DX12 remains the default.
+
 Check the final ZIP against its tag, for example
 `python -B tools/check_release_zip.py jaxe-v2026.12.24.2.zip --tag v2026.12.24.2`.
 Use the same check for NVIDIA 4 GB prereleases with `--tag nvidia-v<version>`.
