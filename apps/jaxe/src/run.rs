@@ -73,6 +73,7 @@ pub fn run(
         // SAFETY: this is the known 1.0.2.1 image, still single threaded.
         unsafe {
             shadows::apply(image.base(), image.info().size_of_image as usize);
+            title_fixes::apply(image.base());
         }
     }
     drop(prepared);
@@ -824,3 +825,4 @@ fn timers(base: usize, size: usize) {
 
 #[cfg(windows)]
 mod shadows;
+mod title_fixes;
