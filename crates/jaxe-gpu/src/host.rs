@@ -19161,6 +19161,23 @@ pub(crate) fn on_wine() -> bool {
     })
 }
 
+/// Whether GPU upload heaps stay unused. vkd3d-proton 3.2 gives them a
+/// sixteenth of the card's memory. The first one past that releases its
+/// budget lock twice, which on Windows leaves the lock held for good: every
+/// later allocation waits forever. `JAXE_GPU_UPLOAD=1` uses them anyway.
+fn upload_heaps_off(setting: Option<&str>, vkd3d_on_windows: bool) -> bool {
+    setting == Some("0") || (vkd3d_on_windows && setting != Some("1"))
+}
+
+#[test]
+fn upload_heaps_stay_off_with_vkd3d_on_windows_unless_asked_for() {
+    assert!(!upload_heaps_off(None, false));
+    assert!(upload_heaps_off(Some("0"), false));
+    assert!(upload_heaps_off(None, true));
+    assert!(upload_heaps_off(Some("0"), true));
+    assert!(!upload_heaps_off(Some("1"), true));
+}
+
 /// Copies host memory into title memory after a submission (what shaders
 /// wrote), leaving pages that are not mapped alone.
 pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
@@ -21885,7 +21902,11 @@ impl Host {
         static SUPPORTED: OnceLock<bool> = OnceLock::new();
         *SUPPORTED.get_or_init(|| {
             let support = crate::rebar::upload_support(&self.device);
-            let disabled = std::env::var("JAXE_GPU_UPLOAD").as_deref() == Ok("0");
+            let setting = std::env::var("JAXE_GPU_UPLOAD").ok();
+            let disabled = upload_heaps_off(
+                setting.as_deref(),
+                jaxe_shader::emit::on_vkd3d() && !on_wine(),
+            );
             tracing::info!(?support, disabled, "D3D12 GPU upload heaps");
             !disabled && support == Some(true)
         })
