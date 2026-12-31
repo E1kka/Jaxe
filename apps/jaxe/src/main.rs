@@ -22,6 +22,7 @@ mod phase_order;
 mod pieces;
 mod rain;
 mod run;
+mod script_fixes;
 mod shader;
 mod subrender;
 mod texture_api;

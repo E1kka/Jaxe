@@ -2539,6 +2539,8 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     # Force the game's documented on value for a temporal lighting comparison.
     if ($e.JAXE_LIGHTING_TAA -eq '1') { $game['taa'] = '1' }
     $e.Remove('JAXE_COOP')
+    # SixM is separate from the engine's co-op guard. Override Extra for multiplayer.
+    if ($s.Multiplayer -eq 'On') { $e.JAXE_SCRIPT_FIXES = '0' }
     # Apply exclusions after Advanced overrides. Keep the standard benchmark comparable.
     if ($oldEngine) { $e.Remove('JAXE_FAST_SIM') }
     elseif ($s.Multiplayer -eq 'On' -or $s._Bench -eq '1') { $e.JAXE_FAST_SIM = '0' }

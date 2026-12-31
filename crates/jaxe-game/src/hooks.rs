@@ -1303,6 +1303,27 @@ pub struct Simulation {
     pub group_lookup: usize,
 }
 
+/// Script linker and per-update interpreter sites. From EngineHook's
+/// script-fixes and script-time tables (GPL-3.0-or-later).
+#[derive(Clone, Copy)]
+pub struct ScriptSites {
+    pub link: CallSite,
+    pub update: CallSite,
+    pub step: usize,
+    pub table: usize,
+    /// Two RIP-relative references, to the table and timestep respectively.
+    pub references: [(usize, &'static [u8]); 2],
+    /// Spare opcode index, original handler, continuation after loading a constant.
+    pub loads: [ScriptLoad; 2],
+}
+
+#[derive(Clone, Copy)]
+pub struct ScriptLoad {
+    pub index: usize,
+    pub original: (usize, &'static [u8]),
+    pub resume: (usize, &'static [u8]),
+}
+
 pub struct Hooks {
     /// BLAKE3 of the original executable, hex.
     pub blake3: &'static str,
@@ -1398,6 +1419,7 @@ pub struct Hooks {
     /// Crowd and traffic density getters (`apps/jaxe` `hooks::population`).
     pub population: Option<Population>,
     pub simulation: Option<Simulation>,
+    pub scripts: Option<ScriptSites>,
     /// Limit on camera turn rate between frames; removing it keeps motion vectors accurate during fast turns.
     pub camera_turn_limit: Option<Load>,
     /// Offsets in the image of `mov r8d, 10h` (`41 B8 10 00 00 00`), the
@@ -2657,6 +2679,28 @@ const HOOKS: &[Hooks] = &[Hooks {
         cycle_distance: 0x422_45C0,
         distance_at: 0xac,
         hood_at: 0xd9,
+    }),
+    scripts: Some(ScriptSites {
+        link: CallSite { rva: 0x299_4acf, bytes: [0xe8, 0xec, 0x46, 0x47, 0x01] },
+        update: CallSite { rva: 0x29e_d097, bytes: [0xe8, 0x74, 0xf0, 0x3f, 0x01] },
+        step: 0xa94_3774,
+        table: 0x655_3900,
+        references: [
+            (0x3de_25d7, &[0x4c, 0x8d, 0x25, 0x22, 0x13, 0x77, 0x02]),
+            (0x14_12f0, &[0x8b, 0x2d, 0x7e, 0x24, 0x80, 0x0a]),
+        ],
+        loads: [
+            ScriptLoad {
+                index: 264,
+                original: (0x3de_365d, &[0x48, 0x8b, 0x45, 0x48, 0x49, 0x89, 0xf7]),
+                resume: (0x3de_263c, &[0xc5, 0xfb, 0x10, 0x46, 0x03, 0x49, 0x89, 0xf7]),
+            },
+            ScriptLoad {
+                index: 411,
+                original: (0x3de_3ec1, &[0x0f, 0xb7, 0x44, 0x24, 0x30, 0x49, 0x8b, 0x4d, 0x00]),
+                resume: (0x3de_6fb7, &[0x49, 0x83, 0x45, 0x00, 0x08, 0xe9, 0xde, 0x22, 0x00, 0x00]),
+            },
+        ],
     }),
     // Queue and entity layout references from PengVIn (868b0c82). The
     // assignment call is *after* the title builds its own update bands.
