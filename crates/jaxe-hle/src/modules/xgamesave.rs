@@ -473,7 +473,7 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
                 out.push((v.name, path));
             }
         } else if let Some(name) = decode(&file)
-            && !made_by_hand(&path)
+            && !made_by_hand(root, &name, &path)
             && let Some(dir) = migrate(root, &name, &path)
         {
             out.push((name, dir));
@@ -484,17 +484,28 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Whether a folder is the player's own, not a container of the old layout:
-/// it has no `.display` file, and a folder or a file name that layout never
-/// had.
-fn made_by_hand(folder: &Path) -> bool {
-    !folder.join(".display").is_file()
-        && std::fs::read_dir(folder).is_ok_and(|mut entries| {
-            entries.any(|entry| {
-                entry.is_ok_and(|e| {
-                    e.path().is_dir() || e.file_name().to_str().and_then(decode).is_none()
-                })
-            })
-        })
+/// it has no `.display` file, and it is empty, holds something that layout
+/// never had (a folder, another kind of name, a version's manifest), or is
+/// named like a save there is. Moving it would delete it.
+fn made_by_hand(root: &Path, name: &str, folder: &Path) -> bool {
+    if folder.join(".display").is_file() {
+        return false;
+    }
+    let taken = !matches!(current_named(&container_dir(root, name), name), Ok(None));
+    let own = taken
+        || std::fs::read_dir(folder).is_ok_and(|entries| {
+            let mut empty = true;
+            let foreign = entries.flatten().any(|e| {
+                empty = false;
+                let file = e.file_name();
+                e.path().is_dir() || file == MANIFEST || file.to_str().and_then(decode).is_none()
+            });
+            empty || foreign
+        });
+    if own {
+        tracing::warn!(folder = %folder.display(), "game save: not a save's folder, left alone");
+    }
+    own
 }
 
 /// Moves a container of the old layout (blob files named by encoded name,
@@ -1676,6 +1687,21 @@ mod recovery_tests {
             assert_eq!(containers(root), [(slot.name.clone(), slot.dir.clone())]);
             assert_eq!(fs::read(backup.join("SARC0001/v6/0")).unwrap(), b"copy");
             assert!(backup.join("notes.txt").is_file() && backup.join("notes").is_file());
+
+            // Nor a copied version, an empty folder, or one named like a save.
+            for (folder, files) in [
+                ("v6", &["0", "manifest"][..]),
+                ("New", &[]),
+                (slot.name.as_str(), &["story"]),
+            ] {
+                let own = root.join(folder);
+                fs::create_dir(&own).unwrap();
+                for file in files {
+                    fs::write(own.join(file), b"mine").unwrap();
+                }
+                assert_eq!(containers(root), [(slot.name.clone(), slot.dir.clone())]);
+                assert!(own.is_dir() && files.iter().all(|f| own.join(f).is_file()));
+            }
 
             // A save of the old layout is still taken, with `.display` or without.
             for (name, display) in [("OLD0001", true), ("OLD0002", false)] {
