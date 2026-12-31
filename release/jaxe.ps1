@@ -671,12 +671,13 @@ function Get-UserSwitches([string]$value) {
 # Pin profile reads and writes to the launcher's script scope.
 function Load-Settings {
     $s = [ordered]@{}; foreach ($k in $Defaults.Keys) { $s[$k] = $Defaults[$k] }
+    $script:savedPicks = @{}
     if (Test-Path -LiteralPath $script:Ini) {
         # Existing Profile and Monitor picks must keep their original meaning.
         $s.ProfileRules = 'Classic'
         $s.LensDefaults = ''
         Get-Content -LiteralPath $script:Ini | Where-Object { $_ -match '^(\w+)=(.*)$' } | ForEach-Object {
-            if ($s.Contains($Matches[1])) { $s[$Matches[1]] = $Matches[2] }
+            if ($s.Contains($Matches[1])) { $s[$Matches[1]] = $script:savedPicks[$Matches[1]] = $Matches[2] }
         }
         if ($s.ProfileRules -ne 'Updated') { $s.ProfileRules = 'Classic' }
         # The old launcher saved Native even when the player never opened
@@ -756,6 +757,7 @@ function Save-Settings($s) {
         }
     }
     $s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -LiteralPath $script:Ini -Encoding UTF8
+    $script:savedPicks = @{}; foreach ($k in $s.Keys) { $script:savedPicks[$k] = "$($s[$k])" }
     if ($form) { $script:savedExtra = $s.Extra }
 }
 
@@ -766,12 +768,8 @@ function Save-Settings($s) {
 $GameKeys = 'texture_detail', 'lod_scale', 'grass_lod', 'small_cull_threshold', 'volumetrics_quality', 'directional_shadow_quality',
     'reflection_quality', 'full_size_reflections', 'particle_quality', 'hair_gpu_memory_budget', 'texture_streaming_quality',
     'rt_directional_shadows', 'rt_local_shadows', 'rt_lod_light_shadows', 'rt_dynamic_shadows', 'bvh_quality', 'global_illumination_quality',
-    'motion_blur', 'upscaler_sharpening', 'taa', 'local_shadow_quality', 'tex_lod_scale_global',
-    # The game's own graphics rows added to F10's Untested page (by DexterZoo): always `default`, the stock value the
-    # title sets itself for the console picked (Series S or Series X). Not tested in depth or measured.
-    'ambient_lighting_quality', 'anisotropic_filtering', 'hair_quality', 'terrain_quality', 'terrain_shadow_quality',
-    'water_reflection_quality', 'water_refraction_quality', 'particle_lighting_quality', 'scattering_volume_quality',
-    'sharpen_enabled', 'fsr_sharpen', 'fsr_quality'
+    'motion_blur', 'upscaler_sharpening', 'taa', 'local_shadow_quality', 'tex_lod_scale_global'
+# F10's other graphics rows are not listed: a key written here at every start would undo a pick made there.
 # High end: the console's detail, draw distance included (0.5 in 07.2 measured within noise, 48.0 vs 47.2 fps, and
 # players saw textures and buildings flip between low and high detail).
 # 2026-12-16: the tested picks of victory-bogdy V2.4 (RX 9060 XT): sun shadows, local shadows and reflections medium,
@@ -1758,7 +1756,8 @@ function Set-LearnedFsrScale($e, $s, $hw, $res, $uq, $rate, $oldEngine, $Root) {
         $profile = @($hw.Gpu,$hw.DriverVersion,$selection,$s.Console,$res,$uq,$rate,$s.FsrVersion,$target) -join '|'
         $e.JAXE_FSR_LEARN_PROFILE = $profile
         $advice = Join-Path $Root 'fsr-recommendation.txt'
-        if ([IO.File]::Exists($advice)) {
+        # Native means the full output size: its advice is never applied for the player.
+        if ($uq -ne 'Native' -and [IO.File]::Exists($advice)) {
             try {
                 $lines = [IO.File]::ReadAllLines($advice)
                 if ($lines.Count -eq 2 -and $lines[1] -ceq $profile -and
@@ -2767,6 +2766,25 @@ function Sync-FromGame {
     # the launcher's picks as they are (the next Play writes them, and the next sync tries again).
     try { Sync-FromGameNow } catch { $false }
 }
+# F10 > Restart the game saves its picks from a second launcher while this window stays open. Take each of them once,
+# unless the window has its own edit. Not while saving: that would undo a pick the player has set back since.
+function Sync-FromRestart {
+    if ($null -eq $script:savedExtra -or !$script:savedPicks -or ![IO.File]::Exists($script:Ini)) { return }
+    $saved = @{}
+    foreach ($line in [IO.File]::ReadAllLines($script:Ini)) { if ($line -match '^(\w+)=(.*)$') { $saved[$Matches[1]] = $Matches[2] } }
+    foreach ($key in @($choices.Keys | Where-Object { $_ -ne 'AmdNrFgMode' })) {
+        # These are one choice in two picks: an edit of either keeps both.
+        $pair = switch ($key) { 'Resolution' { 'Resolution','Ultrawide' } 'FrameGen' { 'FrameGen','AmdNrFgMode' } default { $key } }
+        $new = @($pair | Where-Object { $saved.ContainsKey($_) -and $saved[$_] -cne $script:savedPicks[$_] })
+        if (!$new) { continue }
+        $edited = @($pair | Where-Object { "$($s[$_])" -cne "$($script:savedPicks[$_])" })
+        foreach ($k in $new) {
+            $script:savedPicks[$k] = $saved[$k]
+            if (!$edited) { $s[$k] = $saved[$k] }
+        }
+        if (!$edited) { foreach ($k in $pair) { Set-Val $k } }
+    }
+}
 function Sync-FromGameNow {
     if (-not $TitleId) { return $false }
     $dir = Join-Path $DataRoot "$TitleId"
@@ -2777,6 +2795,7 @@ function Sync-FromGameNow {
     foreach ($line in [IO.File]::ReadAllLines($wroteFile)) { if ($line -match '^(\w+)=(.*)$') { $wrote[$Matches[1]] = $Matches[2] } }
     # The launcher's picks as its window shows them (a pick changed there and not yet played counts as changed).
     if ($boxes) { try { Read-Form } catch { } }
+    Sync-FromRestart
     $now = (Get-Launch $hw $s).Game
     $flareMap = @{}
     foreach ($v in $FlareChoices) { if ($v -ne 'Profile') { $flareMap[$v] = $v } }
@@ -2862,6 +2881,11 @@ function Sync-FromGameNow {
             $adopted["pick_$($ln.Pick)"] = $pick
         }
         $s[$ln.Pick] = $pick; $taken = $true
+        if ($ln.Pick -eq 'FrameGen') {
+            # The AMD-NR row is the same choice. Left at its old value, the suite asks for that generator again.
+            $s.AmdNrFgMode = Get-LinkedFrameGen FrameGen $pick
+            if ($boxes -and $boxes.Contains('AmdNrFgMode')) { Set-Val 'AmdNrFgMode' }
+        }
         if ($ln.Pick -eq 'Ultrawide' -and $boxes -and $boxes.Contains('Resolution')) { Set-Val 'Resolution' }
         elseif ($boxes -and $boxes.Contains($ln.Pick)) { Set-Val $ln.Pick }
     }
@@ -2999,6 +3023,13 @@ function Set-GameSettings($game, [switch]$TuneStep, $SettingsRoot = $DataRoot, [
             $same = if ($wrote.ContainsKey("pick_$d")) { $s[$d] -eq $wrote["pick_$d"] }
                 else { $s[$d] -eq 'Profile' -or $game[$k] -eq $wrote[$k] }
             $take = $same -and $inFile -ne $wrote[$k] -and $inFile -ne 'Profile'
+        }
+        # A start without the window (F10 > Restart the game) does not know every Detail row. Keep the edit, and the
+        # preset's value in the stamp, so the next Play from the window can take it.
+        if ($take -and !$TuneStep -and $inFile -and $inFile -ne 'default' -and $s.Contains($d) -and !$choices.ContainsKey($d)) {
+            $presetValues[$k] = $game[$k]
+            $game[$k] = $inFile
+            continue
         }
         if (-not $TuneStep -and $null -ne $inFile -and $take -and $s.Contains($d) -and $choices.ContainsKey($d) -and @($choices[$d] | Where-Object { (Remove-Star $_) -eq $inFile }).Count -gt 0) {
             $s[$d] = @($choices[$d] | Where-Object { (Remove-Star $_) -eq $inFile })[0]; $game[$k] = $inFile; $taken = $true
@@ -3511,7 +3542,7 @@ function Set-Vise($on, [switch]$Multiplayer) {
         }
         # A previous update may have left an older, unversioned menu in vise-patched.
         $patchedMenu = Join-Path $Root 'vise-patched\vise-menu-0.6.0.asi'
-        $copies = @(@('xinput1_4.dll', ''), @('vise_core.dll', ''), @('ViceHook.dll', ''), @('vise-bundle.json', ''), @('vise-luau.asi', 'plugins'), @('vise-menu.asi', 'plugins'), @('vise-vfs.asi', 'plugins'))
+        $copies = @(@('xinput1_4.dll', ''), @('vise_core.dll', ''), @('ViceHook.dll', ''), @('vise-bundle.json', ''), @('vise-luau.asi', 'plugins'), @('vise-menu.asi', 'plugins'), @('vise-vfs.asi', 'plugins'), @('vise_table_merge.dll', 'plugins'))
         foreach ($c in $copies) {
             $sub = $c[1]
             $from = if ($sub) { Join-Path (Join-Path $ViseDir $sub) $c[0] } else { Join-Path $ViseDir $c[0] }
@@ -6920,7 +6951,10 @@ function Show-ReleaseSelector {
         if ($script:closing) { return }
         if (!$result -or $result.Error) {
             $why = if ($result) { $result.Error } else { (TL 'release.timeout' 'Request timed out.') }
-            Show-Msg ((TL 'release.failed' 'Could not load GitHub releases. {0}') -f $why) 'OK' 'Warning' | Out-Null
+            $text = ((TL 'release.failed' 'Could not load GitHub releases. {0}') -f $why) + "`n`n" +
+                (TL 'release.byHand' 'Try again later. You can also download another version from the releases page.')
+            $labels = @{ Yes = (TL 'release.page' 'Open releases page'); No = (TL 'ui.close' 'Close') }
+            if ((Show-Msg $text 'YesNo' 'Warning' $labels) -eq 'Yes') { Start-Process -FilePath "https://github.com/$MirrorRepo/releases" }
             return
         }
         $items = @(Get-LauncherReleases $result.Rows | Sort-Object Build -Descending)
@@ -8163,11 +8197,32 @@ function Get-ReportResultText($r) {
     }
 }
 
+# Windows can refuse a file under an Application Control policy such as Smart App Control. The engine
+# never runs then and its logs stay empty. Only the Code Integrity log names the file.
+function Get-BlockedFile {
+    try {
+        $blocks = Get-WinEvent -FilterHashtable @{
+            LogName = 'Microsoft-Windows-CodeIntegrity/Operational'; Id = 3077; StartTime = (Get-Date).AddMinutes(-10)
+        } -MaxEvents 50 -ErrorAction Stop
+        # Newest first. The second value is the file, the fourth the process that asked for it.
+        foreach ($block in $blocks) {
+            if ([string]$block.Properties[3].Value -like '*\jaxe.exe') {
+                return [IO.Path]::GetFileName([string]$block.Properties[1].Value)
+            }
+        }
+    } catch { Write-Verbose $_ }
+}
+
 # Use only fixed messages and validated build identifiers in the dialog.
-function Get-LaunchDiagnosis([string]$tail, [string]$commitPrefix = '', [ref]$reportSummary) {
+function Get-LaunchDiagnosis([string]$tail, [string]$commitPrefix = '', [ref]$reportSummary, [string]$code = '') {
     if ($reportSummary) { $reportSummary.Value = '' }
     $diagnosis = ''
-    if ($tail -match '(?im)no table of the pieces'' functions for this build \(pieces\): streamed buffers cannot be bound(?: \(build ([a-f0-9]{16})\))?') {
+    if ($code -eq '0xC0E90002') {
+        $diagnosis = TL 'msg.fileBlocked' 'Windows blocked a file that Jaxe needs to start. Smart App Control or another Application Control policy refused it. See Windows Security > App & browser control.'
+        $file = Get-BlockedFile
+        if ($file) { $diagnosis += " ($file)" }
+        if ($reportSummary) { $reportSummary.Value = "Windows Application Control blocked a program file ($code) $file".TrimEnd() }
+    } elseif ($tail -match '(?im)no table of the pieces'' functions for this build \(pieces\): streamed buffers cannot be bound(?: \(build ([a-f0-9]{16})\))?') {
         $build = $Matches[1]
         $diagnosis = TL 'msg.unsupportedBuild' 'Unsupported game build. Select a supported game folder or update Jaxe.'
         if ($build) { $diagnosis += " ($build)" }
@@ -8178,12 +8233,21 @@ function Get-LaunchDiagnosis([string]$tail, [string]$commitPrefix = '', [ref]$re
     } elseif ($tail -match '(?im)^Error: writing (?:[^\r\n]*[\\/])?jaxe-image-[0-9a-f]{16}\.tmp(?:[ \t]*\r?\n(?:[ \t]*\r?\n)?Caused by:\r?\n[ \t]+|: )[^\r\n]*\(os error 112\)[ \t]*\r?$') {
         $diagnosis = TL 'msg.cacheFull' 'The cache drive is full (Windows error 112). Free space on the drive containing the Jaxe cache and try again.'
         if ($reportSummary) { $reportSummary.Value = 'Game image cache drive full (Windows error 112)' }
+    } elseif ($tail -match '(?im)^Error: no page near the image[ \t]*\r?\n(?:[ \t]*\r?\n)?Caused by:\r?\n[ \t]+[^\r\n]*\(os error 1455\)[ \t]*\r?$') {
+        $diagnosis = TL 'msg.commitLimit' 'Windows reached its memory commit limit (error 1455). Close other applications and check available disk space and paging file settings before retrying.'
+        if ($reportSummary) { $reportSummary.Value = 'Windows memory commit limit reached at startup (Windows error 1455)' }
     } elseif ($tail -match '(?im)^Error: Jaxe requires D3D12 enhanced barriers \(0x887A0004\)\.\s*$') {
         $diagnosis = TL 'msg.enhancedBarriers' 'Jaxe requires Direct3D 12 enhanced barriers. Update your graphics driver or select a compatible GPU, then restart Jaxe.'
     } elseif ($tail -match 'no compatible hardware adapter selected; D3D12 returned a software adapter') {
         $diagnosis = TL 'msg.softwareAdapter' 'Windows selected a software renderer. Check that your hardware GPU is enabled and its display driver is installed, then restart Jaxe.'
     } elseif ($tail -match '(?im)^Error: (?:no replacement shaders:|the replacement shaders'' folder [^\r\n]* cannot be read:)') {
         $diagnosis = TL 'msg.shaderFolder' 'Jaxe cannot load replacement shaders. Extract the full release ZIP with bin\shader-replace intact. If you set JAXE_SHADER_REPLACE, check that folder.'
+    # The engine's own cache folders only. Name the folder from this list, never its path.
+    } elseif ($tail -match '(?im)^Error: creating [^\r\n]*[\\/](images|shaders|dstorage|pipelines)(?:[ \t]*\r?\n(?:[ \t]*\r?\n)?Caused by:\r?\n[ \t]+|: )[^\r\n]*\(os error 5\)[ \t]*\r?$') {
+        $folder = $Matches[1]
+        $hint = TL 'msg.cacheDenied' 'Jaxe cannot create the {0} folder in its cache (Windows error 5, access denied). Check write access to the cache folder or choose another one with {1}, then try again.'
+        $diagnosis = $hint -f $folder, (TL 'tool.Shader Cache Folder' 'Shader Cache Folder')
+        if ($reportSummary) { $reportSummary.Value = "Cache folder $folder could not be created (Windows error 5)" }
     } elseif ($tail -match '(?im)^Error: precompile stalled during [^\r\n]* after 60s without progress\b') {
         $hint = TL 'msg.shaderStall' 'No progress for 60 seconds. Use {0} to retry. If it stalls again, use {1} to save the compiler logs.'
         $diagnosis = $hint -f (TL 'tool.Compile Shaders' 'Compile Shaders'), (TL 'tool.Save Logs' 'Save Logs')
@@ -8391,7 +8455,7 @@ function Start-Compile {
             $errFile = Get-Item -LiteralPath "$prefix.err" -ErrorAction SilentlyContinue
             $commitPrefix = ''
             $tail = Read-CrashRunTail $errFile ([ref]$commitPrefix)
-            Get-LaunchDiagnosis $tail $commitPrefix
+            Get-LaunchDiagnosis $tail $commitPrefix -code ('0x{0:X8}' -f [int]$exit)
         }
         if (!$detail) { $detail = 'Use Tools > Save Logs and include the ZIP in your bug report.' }
         Show-Msg "Compiling stopped with an error (code $exit).`n`n$detail" 'OK' 'Warning' | Out-Null
@@ -8890,7 +8954,7 @@ $help = @{
     FwOverscan        = "Zooms the picture in a little all the time so a turn's uncovered strip stays outside the screen. 2-4% hides most of it; higher crops more of the picture."
     FwStrength        = "How much of the pending turn is shown. 100%: all of it. Lower: calmer edges, less of the speed-up. Above 100%: draws a little ahead (can overshoot when you stop)."
     FwMaxDeg          = "The biggest turn one frame may be warped by. Larger flicks are capped so the picture never jumps far. Lower if fast flicks show big stretched edges."
-    FwFov             = "The game's field of view frame warp assumes. If turns look like they overshoot, lower it; if they lag behind the mouse, raise it. 70 fits the on-foot camera; aiming zooms in (the warp then under-turns, never over-turns)."
+    FwFov             = "Frame warp uses the game's own field of view, aiming included. This value stands in only while the game gives none. 70 fits the on-foot camera."
     AmdNrOtterRR      = "OtterRR by TheAutomatic: the fastest ray reconstruction for AMD (RX 9000; RX 7000 experimental), an OptiScaler plugin. Downloaded once (30 MB) when turned on; turns AMD-NR on with it. In-game: Home (or the AMD-NR menu key picked on this page) > PLUGINS > OtterRR for its presets. It replaces DLSS ray reconstruction, which this game may not ask for: if its panel shows it idle, it has nothing to work on here. Free for non-commercial use (PolyForm Noncommercial)."
     AmdNrRayRegen     = "Note: this game never asks for DLSS ray reconstruction, which is what Ray Regeneration replaces, so it has no effect here (GPU spoofing does not change that). Ray Regeneration denoiser for ray-traced lighting and reflections.`nAuto lets AMD-NR choose, FSR-RR (4.1.2) uses AMD FidelityFX Denoiser 4.1.2, and WrongGPU-RR uses the WrongGPU bridge."
     AmdNrRrPreRdna4   = "Allows AMD FSR Ray Regeneration to run on RX 6000 (RDNA 2), RX 7000 (RDNA 3) and RDNA 3/3.5 APUs instead of RDNA 4 only."
@@ -13037,6 +13101,7 @@ function Invoke-PortableTransfer([switch]$Shaders) {
             Show-Msg "$label ($count)" | Out-Null
         } elseif ($restore) {
             $saved = Import-PortableProfile $path $s
+            foreach ($k in $s.Keys) { $script:savedPicks[$k] = "$($s[$k])" }
             $script:ready = $false
             try { foreach ($k in @($choices.Keys)) { Set-Val $k } } finally { $script:ready = $true }
             if ([string]$s.Theme -ne $script:CurTheme) { Switch-Theme ([string]$s.Theme) }
@@ -13360,7 +13425,7 @@ Add-Tool 'Settings' 'E8C8' 'Copy Launch Info' "Copies your detected GPU/VRAM, ac
     } catch { Show-Msg ('Could not copy launch info: ' + $_.Exception.Message) 'OK' 'Warning' | Out-Null }
 }
 Add-Tool 'Mods and add-ons' 'E8B7' 'Open Mods Folder' "Mods: put a mod's .dll or .asi here; it loads the next time the game starts (Mods > Mods turns them all off). Share mods as these files." { New-Item -ItemType Directory -Force "$Root\mods" | Out-Null; Start-Process "$Root\mods" }
-Add-Tool 'Mods and add-ons' 'E943' 'Open VISE Scripts Folder' "VISE Luau mods (.luau): put them here; they load with the mod menu on (System > Mod menu)." { New-Item -ItemType Directory -Force (Join-Path $Bin 'scripts') | Out-Null; Start-Process (Join-Path $Bin 'scripts') }
+Add-Tool 'Mods and add-ons' 'E943' 'Open VISE Scripts Folder' "VISE Luau mods (.luau): put them here; they load with the mod menu on (Mods > Mod menu)." { New-Item -ItemType Directory -Force (Join-Path $Bin 'scripts') | Out-Null; Start-Process (Join-Path $Bin 'scripts') }
 Add-Tool 'Mods and add-ons' 'E896' 'Get XeSS' "Download and set up Intel XeSS (upscaler and frame generation) from Intel's own release, about 60 MB. Also happens by itself the first time XeSS is picked." { if (Get-Xess $true) { Update-AmdNrStatusCard; Show-Msg "Intel XeSS is set up in bin\xess. Pick XeSS under Graphics > Upscaler or Frame generation." | Out-Null } else { Show-Msg "XeSS could not be downloaded (offline?). Try again later." 'OK' 'Warning' | Out-Null } }
 Add-Tool 'Mods and add-ons' 'E896' 'Get AMD-NR Suite' "Download and install AMD-NR Suite ($AmdNrVer, 430 MB, credit: 3zwr1/AMD-NR---OptiScaler) into amdnr\ for 6x XeFG FrameGen, Ray Regeneration, Neural Rendering and FSR 4 Fast." { [void](Invoke-AmdNrPackageDownload 'suite') }
 Add-Tool 'Mods and add-ons' 'E896' 'Get AMD-NR Mochi' "Download and install the Mochi $AmdNrMochiVer Direct D3D12 ACO neural rendering runtime (121 MB) into amdnr\ for RDNA 2, 3 and 4." { [void](Invoke-AmdNrPackageDownload 'mochi') }
@@ -13369,7 +13434,7 @@ Add-Tool 'Mods and add-ons' 'E8B7' 'Open AMD-NR Folder' "Open the amdnr\ folder 
 Add-Tool 'Mods and add-ons' 'E896' 'Get ANR FG' "Download and set up Apex Neural Rendering FG (V.B20) from its GitHub release into bin\OptiScaler\custom. Also happens by itself the first time ANR is picked." { if (Get-Anr) { Show-Msg "Apex ANR FG (V.B20) is set up in bin\OptiScaler\custom. Pick ANR 2x/3x/4x (OptiScaler) under Graphics > Frame generation." | Out-Null } else { Show-Msg "Apex ANR FG could not be downloaded (offline?). Try again later." 'OK' 'Warning' | Out-Null } }
 Add-Tool 'Mods and add-ons' 'EC05' 'Get Custom Radio' "Install or update Custom Radio v2.0.4 by kunaiss. Enable Mods > Mod menu (VISE) for single-player. Play local files, Spotify or YouTube links. The plugin downloads extra tools for YouTube. Your music and settings stay." { if (Get-Radio) { Show-Msg "Custom Radio Station is installed.`n`nEnable Mods > Mod menu (VISE) and start single-player. Add music in the folder that opens now, or choose a source under Pause > Custom Radio Settings > Sources." | Out-Null; Start-Process (Join-Path $script:radioDir 'music') } else { Show-Msg 'Custom Radio Station could not be downloaded (offline, or the download changed). Try again later.' 'OK' 'Warning' | Out-Null } }
 Add-Tool 'Mods and add-ons' 'E716' 'Update Multiplayer' "Get the newest FasterMP (online multiplayer, Mods > Multiplayer). It also updates by itself at every launch." { Update-Sixm }
-Add-Tool 'Mods and add-ons' 'E777' 'Update VISE' "Check for the newest VISE mod menu now (System > Mod menu) and repair it. It also checks by itself every 6 hours; a release known to break something is skipped." { Update-ViseNow }
+Add-Tool 'Mods and add-ons' 'E777' 'Update VISE' "Check for the newest VISE mod menu now (Mods > Mod menu) and repair it. It also checks by itself every 6 hours; a release known to break something is skipped." { Update-ViseNow }
 Add-Tool 'Mods and add-ons' 'E777' 'Update Kerosene' "Compare installed and available versions and reinstall the selected channel." { Update-Kerosene }
 Add-Tool 'Mods and add-ons' 'E777' 'Restore managed Kerosene' "Return to the Jaxe version and stop upstream updates. Keeps your settings." { Update-Kerosene -Rollback }
 Add-Tool 'Mods and add-ons' 'E7F8' 'Update DirectX' "Check and repair the DirectX 12 Agility SDK in bin\D3D12 (it is also checked at every start)." { Update-Agility }
@@ -14940,16 +15005,16 @@ function Invoke-CrashCheck($check) {
     $fatal = $tail -match '(?im)^(?:jaxe: (?:host GPU failure:|unhandled exception\b|panic on thread\b)|host abort \(the process exits with code 3\)|thread .+ panicked at )' -or
         $tail -match '(?im)(?:copies back: |mips: the title''s branch )[^\r\n]*; stopping\s*$|title: (?:aborts|calls terminate|passed an invalid parameter)\b|host GPU device removed (?:after|while)\b'
     $reportSummary = ''
-    $diagnosis = Get-LaunchDiagnosis $tail $commitPrefix ([ref]$reportSummary)
+    $diagnosis = Get-LaunchDiagnosis $tail $commitPrefix ([ref]$reportSummary) $code
     if ($reportSummary) { $script:crashExitSummary = $reportSummary }
     if ($diagnosis) { $fatal = $true }
     $clean = $tail -match 'title: suspending \((window closed|quit)'
     $freshTitleCrash = $check.Started -and $last -and $last.Name -like '*.crash.log' -and $last.LastWriteTimeUtc -ge $check.Started.ToUniversalTime()
-    # bench-watch terminates the child after the drive writes its stop
-    # marker. Only accept that exit for the same run without crash evidence.
+    # bench-watch terminates the child after the drive writes its done
+    # marker, finished or stopped. Only accept that exit for the same run without crash evidence.
     if (!$check.Startup -and $check.Code -eq -1 -and !$fatal -and !$last -and
-        $tail -match 'drive bench: the done file is written \(STOP: the world was not reached in \d+ s\)') {
-        Write-CrashDecision "skip: benchmark timed out before world entry, exit $code"; return
+        $tail -match 'drive bench: the done file is written \(') {
+        Write-CrashDecision "skip: benchmark closed by bench-watch, exit $code"; return
     }
     if (!$fatal -and !$freshTitleCrash -and $clean -and (!$last -or $last.LastWriteTimeUtc -le $run.LastWriteTimeUtc) -and
         (!$abnormal -or $check.Code -in -1,1,-1073741510)) {
@@ -14971,8 +15036,8 @@ function Invoke-CrashCheck($check) {
     if ($check.Startup -and !$seen -and $ticks -lt [DateTime]::UtcNow.AddDays(-1).Ticks) {
         Write-CrashDecision 'skip: old crash on first start'; return
     }
-    if ($abnormal -and !$fatal -and !$last) {
-        $script:crashExitSummary = "Game exited unexpectedly ($code)"
+    if ($abnormal -and !$last) {
+        if (!$fatal) { $script:crashExitSummary = "Game exited unexpectedly ($code)" }
         $script:crashWithoutLogs = !$run -or $null -eq $tail
     }
     $script:crashSession = [pscustomobject]@{

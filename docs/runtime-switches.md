@@ -708,8 +708,10 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_TEST_HARDWARE_CHILD` | [threads.rs](../crates/jaxe-gpu/src/overlay/threads.rs) |
 | `JAXE_TEST_HOLD_LOOKUP` | [lookup_tests.rs](../crates/jaxe-gpu/src/texevents/lookup_tests.rs) |
 | `JAXE_TEST_INTERVALS` | [hitches.rs](../crates/jaxe-gpu/src/host/hitches.rs) |
+| `JAXE_TEST_LATE_PRESENT` | [hitches.rs](../crates/jaxe-gpu/src/host/hitches.rs) |
 | `JAXE_TEST_LIMIT_PANEL` | [threads.rs](../crates/jaxe-gpu/src/overlay/threads.rs) |
 | `JAXE_TEST_LOD_CHILD` | [amd_lod.rs](../crates/jaxe-shader/tests/amd_lod.rs) |
+| `JAXE_TEST_LOST_CARD` | [xgamesave.rs](../crates/jaxe-hle/src/modules/xgamesave.rs) |
 | `JAXE_TEST_MARK_CHILD` | [gameinput.rs](../crates/jaxe-hle/src/modules/gameinput.rs) |
 | `JAXE_TEST_MESH_LIST` | [startup_tests.rs](../crates/jaxe-gpu/src/pipeline/make/startup_tests.rs) |
 | `JAXE_TEST_MIP_TRACE` | [waits.rs](../crates/jaxe-hle/src/modules/waits.rs) |
@@ -720,6 +722,7 @@ References include launcher settings, tools and tests. Check the linked consumer
 | `JAXE_TEST_PROBE_CHILD` | [probe.rs](../crates/jaxe-shader/tests/probe.rs) |
 | `JAXE_TEST_PRUNE_DEFAULT` | [lighting.rs](../crates/jaxe-gpu/src/lighting.rs) |
 | `JAXE_TEST_QUICK_FX` | [menu.rs](../crates/jaxe-hle/src/settings/menu.rs) |
+| `JAXE_TEST_RAM_PANEL` | [threads.rs](../crates/jaxe-gpu/src/overlay/threads.rs) |
 | `JAXE_TEST_RANKED_QUEUE` | [make.rs](../crates/jaxe-gpu/src/pipeline/make.rs) |
 | `JAXE_TEST_RAYMARCH_CHILD` | [menu.rs](../crates/jaxe-hle/src/settings/menu.rs) |
 | `JAXE_TEST_RECOVERY` | [runtime.rs](../crates/jaxe-hle/src/runtime.rs) |

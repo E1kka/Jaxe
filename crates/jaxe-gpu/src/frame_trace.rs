@@ -106,10 +106,11 @@ pub(crate) fn residency(elapsed: Duration) {
     RESIDENCY_US.fetch_add(elapsed.as_micros() as u64, Relaxed);
 }
 
-pub(crate) fn present(elapsed: Duration, result: i32) {
+/// A deferred Present is collected long after it returned, so its own times are given.
+pub(crate) fn present(start: Instant, end: Instant, result: i32) {
     if matches!(MODE.get(), Some(Mode::All | Mode::Auto)) {
-        let end = Instant::now();
-        span(end - elapsed, end);
+        span(start, end);
+        let elapsed = end.saturating_duration_since(start);
         PRESENT_US.fetch_add(elapsed.as_micros() as u64, Relaxed);
         PRESENT_CALLS.fetch_add(1, Relaxed);
         if result != 0 {

@@ -124,6 +124,36 @@ const OVER_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOU
 /// run.
 const FAILURES_TO_GIVE_UP: u32 = 8;
 
+/// How long frames are presented as they are after our pictures could not be made: memory that is
+/// full while the world loads has room again a moment later.
+const NO_ROOM_PAUSE: Duration = Duration::from_secs(1);
+
+/// What `make` makes, not asked again before `until` where it made nothing last time.
+fn unless_no_room<T>(
+    until: &mut Option<Instant>,
+    now: Instant,
+    make: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    if until.is_some_and(|until| now < until) {
+        return None;
+    }
+    let made = make();
+    *until = made.is_none().then(|| now + NO_ROOM_PAUSE);
+    made
+}
+
+#[test]
+fn a_full_card_pauses_frame_generation_and_does_not_end_it() {
+    let start = Instant::now();
+    let mut until = None;
+    assert_eq!(unless_no_room(&mut until, start, || None::<u32>), None);
+    let soon = start + NO_ROOM_PAUSE / 2;
+    assert_eq!(unless_no_room(&mut until, soon, || Some(7)), None);
+    let later = start + NO_ROOM_PAUSE;
+    assert_eq!(unless_no_room(&mut until, later, || Some(7)), Some(7));
+    assert_eq!(until, None);
+}
+
 /// The frames FSR generates to one of the title's: the one between two of
 /// them (`frame-interpolation.md`).
 const FSR_MOST: u32 = 1;
@@ -799,6 +829,9 @@ fn input_copies(depth: &ID3D12Resource, vectors: &ID3D12Resource) -> Option<Arc<
 /// `title_list`: the frame's depth and motion vectors are copied where the
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
+    if crate::framewarp::on() {
+        crate::framewarp::set_fov(d.fov);
+    }
     if let Some(viewport) = VIEWPORT.get() {
         let sample = CAMERA_SOURCE.get().and_then(|read| read()).map(|camera| {
             let [x, y, z, _] = camera.matrix[3];
@@ -1248,10 +1281,14 @@ struct Presenting {
     feature: Option<Arc<Feature>>,
     /// What a feature that could not be made was asked for: not asked again.
     refused: Option<Made>,
+    /// Our pictures could not be made: not asked for again before this.
+    no_room_until: Option<Instant>,
     /// Things lists of ours name, each until our fence passes its value.
     retiring: Vec<(u64, Box<dyn std::any::Any + Send>)>,
     /// The pictures still to show of the title's last frame, with their times.
     waiting: VecDeque<(Instant, Shown)>,
+    /// The present those pictures belong to.
+    frame: u64,
     /// The title's last present, and the time between its presents.
     last: Option<Instant>,
     interval: Duration,
@@ -1300,8 +1337,10 @@ impl Presenting {
             turn: None,
             feature: None,
             refused: None,
+            no_room_until: None,
             retiring: Vec::new(),
             waiting: VecDeque::new(),
+            frame: 0,
             last: None,
             interval: Duration::from_micros(33_333),
             earlier: None,
@@ -1413,6 +1452,7 @@ impl Presenting {
         // The layer's panel over the picture, if one shows: its buffer.
         let mut panel = None;
         let mut shot = None;
+        let frame = self.frame;
         let ran = self.run(host, |list| {
             let mut state = D3D12_RESOURCE_STATE_PRESENT;
             let to = |state: &mut D3D12_RESOURCE_STATES, next: D3D12_RESOURCE_STATES| {
@@ -1469,7 +1509,7 @@ impl Presenting {
                 // Clipboard screenshot (Shift+2): taken on the real kept frame after the overlay copy.
                 if shown == Shown::Kept && let Some(file)=crate::screenshot::take() {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    shot = crate::screenshot::record(file,&host.device, list, &back);
+                    shot = crate::screenshot::record(file, &host.device, list, &back, frame);
                 }
                 to(&mut state, D3D12_RESOURCE_STATE_PRESENT);
             }
@@ -2017,6 +2057,7 @@ pub(crate) fn present(
     format: DXGI_FORMAT,
     plain: bool,
     hudless: Option<ID3D12Resource>,
+    frame: u64,
 ) -> bool {
     let target = wanted();
     if target.1 == 0 && generated_each() == 0 {
@@ -2042,6 +2083,7 @@ pub(crate) fn present(
     }
     // What still waits is shown in the window as it was when it was made.
     p.catch_up(host);
+    p.frame = frame;
     p.window = (window, format);
     TITLE_FRAMES.fetch_add(1, Relaxed);
     let now = Instant::now();
@@ -2124,11 +2166,12 @@ pub(crate) fn present(
     if p.refused == Some(wanted) {
         return aside(p, failed);
     }
-    let Some(pictures) = p.pictures_for(size, format, each as usize, over, base_space, out) else {
-        give_up(
-            generator,
-            format_args!("no textures for the generated frames"),
-        );
+    let mut no_room_until = p.no_room_until;
+    let pictures = unless_no_room(&mut no_room_until, now, || {
+        p.pictures_for(size, format, each as usize, over, base_space, out)
+    });
+    p.no_room_until = no_room_until;
+    let Some(pictures) = pictures else {
         return aside(p, failed);
     };
     let reset = p.anew || inputs.reset || p.earlier.is_none();

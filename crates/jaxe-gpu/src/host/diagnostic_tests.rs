@@ -299,7 +299,7 @@ fn props() -> D3D12_HEAP_PROPERTIES {
 }
 
 #[test]
-#[ignore = "isolated D3D12 host with JAXE_FLICKER_DIR set to a temporary directory"]
+#[ignore = "isolated D3D12 host with JAXE_FLICKER_DIR and JAXE_SCREENSHOTS set to temporary directories"]
 fn rolling_capture_keeps_the_trigger_and_surrounding_frames() {
     let dir = std::path::PathBuf::from(std::env::var_os("JAXE_FLICKER_DIR").unwrap())
         .join(format!("event-{}-2", std::process::id()));
@@ -342,6 +342,7 @@ fn rolling_capture_keeps_the_trigger_and_surrounding_frames() {
             Some(&mut size),
         )
     };
+    let mut late = Vec::new();
     for frame in 1..=4 {
         let (lease, list) = h.small_list().unwrap();
         let (upload, ptr) = h.upload_buffer(Pool::Upload, size).unwrap();
@@ -357,9 +358,10 @@ fn rolling_capture_keeps_the_trigger_and_surrounding_frames() {
             list.CopyTextureRegion(&sub(&tex, 0), 0, 0, 0, &placed(&upload, footprint), None);
             list.ResourceBarrier(&[transition(&tex, dest, src)]);
         }
-        let picture = crate::screenshot::record(true, &h.device, &list, &tex)
+        let picture = crate::screenshot::record(true, &h.device, &list, &tex, frame)
             .unwrap()
-            .rolling(frame);
+            .rolling();
+        late.push(crate::screenshot::record(true, &h.device, &list, &tex, 100 + frame).unwrap());
         submit(h, &list);
         lease.closed();
         if frame == 3 {
@@ -380,6 +382,24 @@ fn rolling_capture_keeps_the_trigger_and_surrounding_frames() {
     assert_ne!(files[0], files[1]);
     assert_eq!(files[0], files[2]);
     assert_eq!(files[2], files[3]);
+    // Screenshots written long after their frames, the last one first: each
+    // name still gives the frame whose picture is in the file.
+    for shot in late.into_iter().rev() {
+        shot.finish();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+    let shots = std::path::PathBuf::from(std::env::var_os("JAXE_SCREENSHOTS").unwrap());
+    let names: Vec<_> = std::fs::read_dir(shots)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .collect();
+    assert_eq!(names.len(), 4);
+    for (i, picture) in files.iter().enumerate() {
+        let end = format!("-{}.png", 101 + i);
+        let named = names.iter().find(|p| p.to_string_lossy().ends_with(&end));
+        let file = named.unwrap_or_else(|| panic!("no screenshot {end} in {names:?}"));
+        assert_eq!(&std::fs::read(file).unwrap(), picture, "{end}");
+    }
 }
 
 #[test]

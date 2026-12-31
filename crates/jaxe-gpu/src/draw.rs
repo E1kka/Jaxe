@@ -2483,14 +2483,14 @@ pub(crate) fn take_frame() -> Vec<String> {
 }
 
 /// Draws, mesh dispatches and dispatches recorded but not run on the host
-/// (no host pipeline) since the last call.
-pub(crate) fn take_dropped() -> u64 {
-    DROPPED.swap(0, Ordering::Relaxed)
+/// since the last call, by [`Miss`].
+pub(crate) fn take_dropped() -> [u64; 13] {
+    DROPPED.each_ref().map(|n| n.swap(0, Ordering::Relaxed))
 }
 
 /// Draws and dispatches dropped since the last [`take_dropped`].
 pub(crate) fn dropped_now() -> u64 {
-    DROPPED.load(Ordering::Relaxed)
+    DROPPED.iter().map(|n| n.load(Ordering::Relaxed)).sum()
 }
 /// A root SRV's dynamic slot in a list, and the host copy it shows.
 type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
@@ -2941,7 +2941,7 @@ fn descriptor_group_requires_same_list_heap_and_contents() {
     assert_eq!(scratch.existing_group(7, 9, &[2, 1]), None);
 }
 
-static DROPPED: AtomicU64 = AtomicU64::new(0);
+static DROPPED: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
 // Keep the reason for a missing pipeline separate from a failure after
 // obtaining one. Only the latter is a failure of the emulated draw.
@@ -2979,7 +2979,21 @@ fn legacy_mesh_dispatch_preserves_missing_pipeline_reasons_and_draw_failure() {
 
 fn lost_draw(pipeline: usize, why: Miss) {
     crate::pipeline::attribute(pipeline as This, why);
-    DROPPED.fetch_add(1, Ordering::Relaxed);
+    DROPPED[why as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+#[test]
+fn dropped_draws_keep_their_reasons_and_total() {
+    for why in [Miss::Bind, Miss::Pending, Miss::Bind, Miss::Skipped] {
+        lost_draw(0, why);
+    }
+    // Indirect work is attributed too, but this count never included it.
+    crate::pipeline::attribute(std::ptr::null_mut(), Miss::Indirect);
+    assert_eq!(dropped_now(), 4);
+    let lost = take_dropped();
+    assert_eq!(lost.iter().sum::<u64>(), 4);
+    assert_eq!(crate::work::by_reason(&lost), "2 binding, 1 skipped, 1 pending");
+    assert_eq!(crate::work::by_reason(&take_dropped()), "none");
 }
 
 /// Marks the last traced draw as not run on the host.
@@ -11465,9 +11479,12 @@ fn describe(view: Option<&View>) -> String {
             r[11],
             u64::from(d[10]) | u64::from(d[11]) << 32
         ),
-        // The first four values, as a colour rectangle's constants are.
+        // The first four values, as a colour rectangle's constants are. Not
+        // from a buffer the GPU owns: title memory has old bytes there.
         Some(View::Constant(address, size))
-            if *size >= 16 && crate::texture::committed(*address as *const u8, 16) =>
+            if *size >= 16
+                && crate::texture::committed(*address as *const u8, 16)
+                && !crate::regions::touches_taken(*address as usize, 16) =>
         {
             // Read through the kernel, not in place.
             let mut bytes = [0u8; 16];
@@ -11479,6 +11496,24 @@ fn describe(view: Option<&View>) -> String {
         }
         Some(v) => format!("{v:?}").chars().take(60).collect(),
     }
+}
+
+#[cfg(all(test, feature = "diagnostics"))]
+#[test]
+fn a_constant_preview_leaves_out_memory_the_gpu_owns() {
+    let values: Box<[f32; 8]> = Box::new(std::array::from_fn(|i| i as f32 + 0.5));
+    let at = values.as_ptr() as u64;
+    let shown = |first: u64| {
+        let text = describe(Some(&View::Constant(at + 4 * first, 16)));
+        assert!(text.starts_with("Constant("), "{text}");
+        text.contains('[')
+    };
+    // The GPU owns the last four values.
+    assert!(crate::regions::take(at as usize + 16, 16));
+    let seen = [0, 1, 3, 4].map(shown);
+    assert!(crate::regions::untake(at as usize + 16));
+    assert_eq!(seen, [true, false, false, false]);
+    assert_eq!([0, 1, 3, 4].map(shown), [true; 4]);
 }
 
 /// The console's own primitive topologies.
