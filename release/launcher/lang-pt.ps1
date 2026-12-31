@@ -1,6 +1,12 @@
 @'
 opt.Focused|Focado
 lens.focused|Atenua os raios longe do centro, remove os reflexos coloridos e limita o brilho. Reinicie para aplicar.
+btn.updateFg|Obter o NoExcuse-FG mais recente
+help.NoExcuseFg|Experimental. Offline em RX 6000/7000/9000. Home abre Auto ou 2x\u20136x. RX 6000/7000 exigem pacotes de shaders.
+msg.fgDownload|Baixar NoExcuse-FG {0} ({1} MB) de versodv no GitHub? Este plugin de terceiros \u00e9 executado ao jogar offline.
+msg.fgUnavailable|NoExcuse-FG indispon\u00edvel. Verifique o plugin, os shaders e as configura\u00e7\u00f5es manuais do OptiScaler.
+msg.fgDownloadFailed|Falha ao atualizar NoExcuse-FG. Verifique a conex\u00e3o, os arquivos FSR e as instala\u00e7\u00f5es manuais.
+msg.fgShaders|RX 6000/7000 exigem shaders. Extraia {0} da pasta do Jaxe em outra pasta e siga as orienta\u00e7\u00f5es do autor para preparar os shaders. Reinicie o Jaxe.
 lbl.NoExcuseMode|Modo NoExcuse-SR
 btn.getNoExcuse|Obter NoExcuse-SR
 help.NoExcuseMode|Apenas RX 6000/7000. Escolha o plugin OptiScaler no instalador oficial. Use Home para configurar.

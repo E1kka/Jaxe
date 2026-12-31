@@ -1,6 +1,12 @@
 @'
 opt.Focused|Odakl\u0131
 lens.focused|Merkezden uzaktaki \u0131\u015f\u0131nlar\u0131 azalt\u0131r, renkli yans\u0131malar\u0131 kald\u0131r\u0131r ve parlamay\u0131 s\u0131n\u0131rlar. Uygulamak i\u00e7in yeniden ba\u015flat.
+btn.updateFg|En yeni NoExcuse-FG s\u00fcr\u00fcm\u00fcn\u00fc al
+help.NoExcuseFg|Deneysel. Yaln\u0131zca \u00e7evrimd\u0131\u015f\u0131 RX 6000/7000/9000. Otomatik veya 2x\u20136x i\u00e7in Home tu\u015funa bas\u0131n. RX 6000/7000 i\u00e7in g\u00f6lgelendirici paketleri gerekir.
+msg.fgDownload|GitHub \u00fczerinden versodv taraf\u0131ndan yay\u0131mlanan NoExcuse-FG {0} ({1} MB) indirilsin mi? Bu \u00fc\u00e7\u00fcnc\u00fc taraf eklenti \u00e7evrimd\u0131\u015f\u0131 oynarken \u00e7al\u0131\u015f\u0131r.
+msg.fgUnavailable|NoExcuse-FG kullan\u0131lam\u0131yor. Eklentiyi, g\u00f6lgelendirici paketlerini ve elle yap\u0131lan OptiScaler ayarlar\u0131n\u0131 kontrol edin.
+msg.fgDownloadFailed|NoExcuse-FG g\u00fcncellenemedi. Ba\u011flant\u0131y\u0131, FSR dosyalar\u0131n\u0131 ve elle kurulan bile\u015fenleri kontrol edin.
+msg.fgShaders|RX 6000/7000 i\u00e7in g\u00f6lgelendirici paketleri gerekir. Jaxe klas\u00f6r\u00fcndeki {0} ar\u015fivini ayr\u0131 bir yere \u00e7\u0131kar\u0131n, geli\u015ftiricinin g\u00f6lgelendirici kurulum ad\u0131mlar\u0131n\u0131 izleyin ve Jaxe yaz\u0131l\u0131m\u0131n\u0131 yeniden ba\u015flat\u0131n.
 lbl.NoExcuseMode|NoExcuse-SR modu
 btn.getNoExcuse|NoExcuse-SR edin
 help.NoExcuseMode|Yaln\u0131zca RX 6000/7000. Resm\u00ee y\u00fckleyicide OptiScaler eklentisini se\u00e7in. Ayarlar i\u00e7in Home tu\u015funa bas\u0131n.

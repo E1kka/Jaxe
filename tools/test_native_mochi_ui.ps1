@@ -32,6 +32,10 @@ try {
         Initialize-LauncherLanguage $lang
         $s.Language = $lang
         if ($lang -ne 'English') {
+            foreach ($id in 'btn.updateFg','help.NoExcuseFg','msg.fgDownload','msg.fgUnavailable','msg.fgDownloadFailed','msg.fgShaders') {
+                Assert-Ui ($script:i18n[$lang][$id]) "Missing $id in $lang"
+            }
+            Assert-Ui (($script:i18n[$lang]['msg.fgDownload'] -f 'v8.7.6',17) -match 'v8.7.6.*17') "Download prompt in $lang"
             Assert-Ui ($script:i18n[$lang]['opt.FSR 4.1.2 Lite (Experimental)']) "Missing Lite translation in $lang"
             Assert-Ui ($script:i18n[$lang]['opt.DittoSR (Experimental)'] -and $script:i18n[$lang]['help.DittoSR'] -match 'DittoSR' -and
                 $script:i18n[$lang]['msg.dittoUnavailable'] -match 'DittoSR') "Missing DittoSR guidance in $lang"
@@ -111,6 +115,42 @@ try {
     Assert-Ui ($boxes.FsrVersion.IsEnabled -and
         $script:uiRows.NoExcuseMode.Border.Visibility -eq 'Collapsed') 'Regular FSR restored'
     'Radeon upscaler UI and persistence passed'
+    Update-GlobalSearch 'noexcuse fg'
+    Assert-Ui ($script:uiRows.FrameGen.Border.Visibility -eq 'Visible') 'Find NoExcuse-FG'
+    Stop-GlobalSearch $true
+    Select-Page $pFg.Index
+    $fgIndex = [array]::IndexOf($choices.FrameGen, 'NoExcuse-FG (OptiScaler)')
+    Assert-Ui ($fgIndex -ge 0) 'Missing NoExcuse-FG option'
+    $script:fgRequests = 0
+    $savedFgFetch = $FgFetch
+    $FgFetch = {
+        param($url)
+        if ($url -cne 'https://api.github.com/repos/versodv/NoExcuse-FG/releases/latest') { throw 'Unexpected download' }
+        $name = 'optiscaler-plugin-noexcuse-fg-v8.7.6.zip'
+        $asset = @{name=$name; digest="sha256:$('b'*64)"; state='uploaded'; size=17MB
+            browser_download_url="https://github.com/versodv/NoExcuse-FG/releases/download/v8.7.6/$name"}
+        $data = @{tag_name='v8.7.6'; assets=@($asset); draft=$false; prerelease=$false} | ConvertTo-Json -Depth 4
+        [pscustomobject]@{Bytes=[Text.Encoding]::UTF8.GetBytes($data)}
+    }
+    function Show-Msg($text,$buttons,$icon,[switch]$DefaultNo) {
+        if ($text -match 'v8\.7\.6.*17' -and $buttons -eq 'YesNo' -and $DefaultNo) { $script:fgRequests++ }
+        'No'
+    }
+    $boxes.FrameGen.SelectedIndex = $fgIndex
+    Read-Form
+    Save-Settings $s
+    $loaded = Load-Settings
+    Assert-Ui ($script:fgRequests -eq 1 -and $script:fgUpdate.Visibility -eq 'Visible' -and
+        $script:uiRows.FrameGen.Hint.Text -match 'Home' -and $script:uiRows.FrameGen.Hint.TextWrapping -eq 'Wrap' -and
+        $loaded.AmdNrFgMode -eq 'Off' -and
+        (Get-Launch $hw $loaded).Opti.Mode -eq 'noexcuse-fg') 'NoExcuse-FG selection, download and persistence'
+    $script:fgUpdate.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    $boxes.FrameGen.SelectedIndex = 0
+    $FgFetch = $savedFgFetch
+    function Show-Msg { throw "Unexpected message $args" }
+    Assert-Ui ($script:fgRequests -eq 2 -and $script:fgUpdate.Visibility -eq 'Collapsed' -and
+        $s.FrameGen -eq 'Off') 'Retry download or return to Off'
+    'NoExcuse-FG dropdown, download and opt-out passed'
     $script:nrAutoPrompted = $false
     Select-Page $pNr.Index
     Assert-Ui ($boxes.AmdNrQuickNr.Items.Count -eq 3 -and $nrStatusCard.Visibility -eq 'Collapsed') 'Off only shows the backend'

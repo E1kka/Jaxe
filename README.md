@@ -142,7 +142,7 @@ Use **Tools → Export Bindings** to create a portable `.ini` file. With the gam
 | **Play** | Check the detected GPU profile, compare runs and save up to five setups. |
 | **Graphics** | Choose a Series X, Series S or PS5 Pro profile. Set resolution, camera FOV, ultrawide output, HDR, V-Sync, frame caps, upscaling, native TAA and memory options. |
 | **Detail** | Adjust traffic, crowds, draw distance, textures, ray-traced shadows, weather and [lens effects](docs/lighting/lens-effects.md). Try [Fast simulation](docs/fast-simulation.md) in single player. |
-| **Frame generation** | FSR 2×, XeSS 2×–4×, ANR via OptiScaler and AMD-NR up to 6×, depending on hardware. Adjust pacing, target FPS and AMD Anti-Lag 2. |
+| **Frame generation** | FSR 2×, [NoExcuse-FG](#noexcuse-fg-experimental), XeSS 2×–4×, ANR via OptiScaler and AMD-NR up to 6×, depending on hardware. Adjust pacing, target FPS and AMD Anti-Lag 2. |
 | **Neural Rendering** | Choose [Native Mochi or AMD-NR](#neural-rendering) and manage optional components. |
 | **Frame warp** | Update camera turns just before display while keeping the HUD still. Enable **With frame generation** to combine the two. |
 | **Controls** | Mix keyboard, mouse and controller input, switch button icons or enable Steam Controller Support. |
@@ -271,6 +271,16 @@ Keep the game in focus. A drive benchmark stays unscored if Jaxe loses focus or 
 For a useful comparison, keep the same route, driver, worker count and cache conditions. Check [frame times and lows](#performance-and-stutters) alongside average FPS. The [scene guide](docs/scene-diagnostics.md) explains what Jaxe records.
 
 If the benchmark cannot prepare SARC0015, extract the complete ZIP including `bench\save` to a writable folder and check your game folder. The benchmark stops before starting the game. Each run uses a fresh folder under `bench-data`. You can remove those copies with Jaxe closed.
+
+## NoExcuse-FG (experimental)
+
+For offline play on RX 6000, 7000 or 9000 with the current engine, choose **Frame generation → NoExcuse-FG (OptiScaler)**. This selection takes priority over AMD-NR for that launch. The separate **NoExcuse-SR** upscaler uses a different OptiScaler configuration.
+
+1. Review the version and download size. If you accept, Jaxe downloads the latest stable OptiScaler plugin directly from [versodv](https://github.com/versodv/NoExcuse-FG/releases/latest). The plugin runs third-party code under [the author's terms](https://github.com/versodv/NoExcuse-FG/blob/main/LICENSE). Jaxe checks the archive size and GitHub's SHA-256 digest. These checks identify the download and cannot establish safety or game compatibility.
+2. RX 9000 uses a local copy of the stock FSR 4.0.2 frame generation core. RX 6000 and 7000 also need shader packs. If prompted, extract the downloaded ZIP from the Jaxe folder into a separate directory and follow the author's shader setup instructions. Restart Jaxe. Jaxe never runs the ZIP's setup tools.
+3. Use **Home → Plugins → NoExcuse-FG** for Auto or a fixed multiplier. **NOEXCUSE-FG LOADED** in F1 confirms module loading only. Check actual output in the plugin. Adaptive generation and frame pacing still need gameplay verification.
+
+**Get latest NoExcuse-FG** checks again. The first regular Play with a saved selection also checks once per launcher session. If GitHub is unreachable, Play can reuse a matching installation. Jaxe leaves manual configurations in control and keeps its generator off if setup fails. Select **Off** and restart to disable managed generation.
 
 ## Neural rendering
 
