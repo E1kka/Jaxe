@@ -1,22 +1,42 @@
-# ![Jaxe — Xbox Series compatibility layer](docs/jaxe.svg)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/jaxe-narrow.svg">
+  <img src="docs/jaxe-coast.svg" width="100%" alt="Jaxe — Xbox Series compatibility layer. The exit for Affordable Housing is closed.">
+</picture>
 
 <p align="center">
-  <strong><a href="https://github.com/JaxeMaster/Jaxe/releases/latest">↓ Download for Windows x64</a></strong> ·
-  <a href="https://github.com/JaxeMaster/Jaxe/tree/linux/linux#readme">Linux / Vulkan</a> ·
-  <a href="https://github.com/JaxeMaster/Jaxe/releases">Release notes</a> ·
+  <strong><a href="https://github.com/JaxeMaster/Jaxe/releases/latest">↓ Download for Windows x64</a></strong> &nbsp;·&nbsp;
+  <a href="https://github.com/JaxeMaster/Jaxe/tree/linux/linux#readme">Linux / Vulkan</a> &nbsp;·&nbsp;
+  <a href="https://github.com/JaxeMaster/Jaxe/releases">Release notes</a> &nbsp;·&nbsp;
   <a href="https://github.com/JaxeMaster/Jaxe/issues">Issues</a>
 </p>
+
+## Quick start
+
+1. Extract `jaxe-v*.zip` into a new folder. Run `jaxe Launcher.cmd`.
+2. Choose your game folder. Look for `MicrosoftGame.Config` and the game’s `.exe`.
+3. Use the **Detected** profile and press **Play**.
+
+---
+
+<p align="center">
+  <a href="#controls">Controls</a> &nbsp;·&nbsp;
+  <a href="#launcher-settings">Graphics</a> &nbsp;·&nbsp;
+  <a href="#saves-and-backups">Saves</a> &nbsp;·&nbsp;
+  <a href="#troubleshooting">Troubleshooting</a> &nbsp;·&nbsp;
+  <a href="#building-from-source">Build from source</a> &nbsp;·&nbsp;
+  <a href="#credits-and-licensing">Credits &amp; license</a>
+</p>
+
+<details>
+<summary><strong>Full guide</strong></summary>
 
 **Jaxe runs compatible Xbox Series games on PC.** The Windows launcher detects your hardware and suggests a starting profile, with tuning for Radeon RX 6000, 7000 and 9000 cards. You supply the game.
 
 This guide follows `main`. Some options may appear here before they ship. See the [release notes](https://github.com/JaxeMaster/Jaxe/releases) for your version of Jaxe.
 
-## Quick start
+Under **Assets**, choose the [Windows package](https://github.com/JaxeMaster/Jaxe/releases/latest) named `jaxe-v*.zip`. It includes the launcher and the optional RADV driver. Skip `radv-sources.zip` and the **Source code** archives. Extract the entire ZIP into a writable folder and keep `bin\` beside `jaxe.ps1`.
 
-1. Open the [latest Windows release](https://github.com/JaxeMaster/Jaxe/releases/latest). Under **Assets**, download `jaxe-v*.zip`. It includes the launcher and the optional RADV driver. You can skip `radv-sources.zip` and the **Source code** archives.
-2. Extract the entire ZIP into a new, writable folder. Keep `bin\` beside `jaxe.ps1` and run **`jaxe Launcher.cmd`**.
-3. Use **Choose game folder** to select the folder with `MicrosoftGame.Config` and the game’s `.exe`.
-4. Start with the profile marked **Your card**. Check **Launch with** at the bottom, then press **Play**.
+Use **Choose game folder** to select your game. If Jaxe can’t identify your GPU, choose a profile manually. Check **Launch with** at the bottom before you press **Play**.
 
 Allow extra time on first launch and after driver updates. [Compiling shaders in advance](#shaders) is optional.
 
@@ -713,7 +733,7 @@ and publish both with their checksums. Players only need the playable ZIP. DX12 
 
 Check the final ZIP against its tag, for example
 `python -B tools/check_release_zip.py jaxe-v2026.12.24.2.zip --tag v2026.12.24.2`.
-Use the same check for NVIDIA 4 GB prereleases with `--tag nvidia-v<version>`.
+When checking an older package, use its original filename and tag.
 The check compares the tag, ZIP name and extracted `version.txt`, then verifies the
 launcher, engine, D3D12 runtime and shader layout. Run it on Linux too to catch
 packaging differences between platforms.
@@ -726,6 +746,12 @@ Leave the repository README and engineering guides out of the playable ZIP. Keep
 [CPU and storage](docs/cpu.md) · [RDNA 4 rendering](docs/rdna4-rendering.md) · [Findings from Linux](docs/linux-findings.md) · [Replacement shaders](shaders/replace/README.md) · [GPU captures](tools/gpu-capture.md) · [Launcher executable](tools/launcher-exe/README.md)
 
 </details>
+
+## Release naming
+
+Jaxe ships the same build across GPU vendors. **Never add AMD, NVIDIA or any other GPU vendor to release titles, tags, build labels, package filenames or announcement headlines.** This includes suffixes such as `(AMD)` and `[NVIDIA]`, even for prereleases and hotfixes.
+
+For stable Windows releases, use the tag `vYYYY.MM.DD.N`, the GitHub title `jaxe {tag}` and the archive `jaxe-{tag}.zip`. Keep the leading `v` in the tag. Platform labels such as `(Linux)` are fine. Mention affected hardware in the release notes when describing a fix or compatibility limit.
 
 ## Reviewing pull requests
 
@@ -773,3 +799,5 @@ Neither project is responsible for the other or for what players run with either
 Neither project is affiliated with or endorsed by AMD, NVIDIA or Intel. AMD, Radeon, FSR and other names are trademarks of their respective owners and identify the hardware and features discussed here.
 
 [Back to quick start](#quick-start)
+
+</details>

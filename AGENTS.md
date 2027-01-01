@@ -14,6 +14,8 @@ Read the relevant guides below even if your agent does not discover skills autom
 | Name a branch or commit, prepare or follow up a PR | [$jaxe-pr](.agents/skills/jaxe-pr/SKILL.md) |
 | Prepare or publish a release or hotfix | [$jaxe-release](.agents/skills/jaxe-release/SKILL.md) · [Scan the final package](docs/release-scans.md). Only submit an archive approved for public distribution. Keep draft-only work local. Keep VirusTotal checks. A reviewed false positive does not block a release. Hold for credible threats or missing evidence. |
 
+**[Release naming](README.md#release-naming)** applies to releases, prereleases and hotfixes. Keep GPU vendor names such as AMD and NVIDIA out of titles, tags, build labels, package filenames and announcement headlines. Use `jaxe {tag}` for stable Windows release titles.
+
 ## Before merging or importing code
 
 Use the [maintainer review](.agents/skills/jaxe-pr/SKILL.md#maintainer-review) even for a clean cherry-pick or files copied directly into `main`. A review request authorizes no approval, merge or push.
