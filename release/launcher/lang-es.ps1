@@ -272,7 +272,7 @@ help.D_rt_directional_shadows|Sombras RT del sol (solo Series X / PS5 Pro).
 help.D_rt_dynamic_shadows|Sombras RT de objetos en movimiento (solo Series X / PS5 Pro). Off es m\u00e1s r\u00e1pido.
 help.D_motion_blur|El desenfoque de movimiento del juego. Desactivado por defecto en todo PC (Profile = off); On lo devuelve.
 help.Vignette|Los bordes oscurecidos de la pantalla. Desactivado por defecto en todo PC; On devuelve el del propio juego.
-help.D_upscaler_sharpening|FSR y DLSS. XeSS y el reescalado del juego ignoran este ajuste. De 0 % (desactivado) a 100 % en pasos del 10 %.
+help.D_upscaler_sharpening|Para FSR, DLSS y ANR SR/RR nativo. El perfil usa un 20 % para ANR SR/RR. XeSS y el reescalado del juego ignoran este ajuste. De 0 % (desactivado) a 100 % en pasos del 10 %.
 help.RayTracing|La iluminaci\u00f3n, los reflejos y las sombras con trazado de rayos del juego. No es una opci\u00f3n del launcher: sin \u00e9l la iluminaci\u00f3n se vuelve negra.\nOn: el del propio juego. Off: ejecuta el perfil Series S, el modo del juego sin trazado de rayos (el m\u00e1s r\u00e1pido, algo menos de detalle).\nProfile: On con High end (Series X), Off con Low end (Series S).
 help.CrashData|Solo cuando el juego se cierra ('device removed'): el controlador guarda lo que hac\u00eda la tarjeta, as\u00ed el registro nombra el shader que fall\u00f3. Un poco m\u00e1s lento. Act\u00edvalo, juega hasta que se cierre y luego Herramientas > Guardar registros y env\u00eda el zip.
 help.Hdr|Imagen HDR10 en un monitor HDR. Activa antes HDR en Windows (Configuraci\u00f3n > Sistema > Pantalla > Usar HDR); sin eso la imagen sigue en SDR.\nMen\u00fas y HUD a 200 nits (Advanced: JAXE_HDR_PAPER_WHITE=80..500). La generaci\u00f3n de fotogramas funciona con \u00e9l.

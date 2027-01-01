@@ -2742,10 +2742,15 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
         if (!$e.JAXE_MNK_BINDINGS -and [IO.File]::Exists("$Bin\bindings.ini")) { $e.JAXE_MNK_BINDINGS = "$Bin\bindings.ini" }
     }
     $l = [pscustomobject]@{ Env = $e; Cmd = $cmd; Game = $game; Summary = $sum; GpuProfile = $gpuProfile; Nvidia4GB = $nv4; AutoDlss = ($up -eq 'DLSS'); Opti = $opti; AmdNr = $amdnr; Release = $release
+        AnrFallbackSharpening = $game['upscaler_sharpening']
         DriverAdapter = @{ Gpu=$rxAdapter.Gpu; IsAMD=$rxAdapter.IsAMD; DriverVersion=$rxAdapter.DriverVersion }
         FirstDred = $firstDred; CaptureOnce = $captureOnce; CpuPolicy = $cpuPolicy
         FlickerEngine = $flickerEngine; NvidiaMeshAvailable = $nvidiaMeshAvailable
         LightingAvailable = $lightingAvailable; LightingDefault = $lightingDefault; LightingConflicts = $lightingConflicts }
+    # Keep Profile selected so switching upscalers restores the normal preset.
+    if ($anrMode -and $e.JAXE_ANR -and $s.D_upscaler_sharpening -eq 'Profile') {
+        $game['upscaler_sharpening'] = '0.2'
+    }
     Set-FrameGenKey $l
     $l
 }
@@ -6231,6 +6236,7 @@ function Start-Game($s, $hw, [string]$TuneInput, [switch]$Review, [switch]$Repla
             (Test-Path -LiteralPath "$sdk\path_table.json" -PathType Leaf) -and
             (Get-Sha256 "$sdk\anr.dll") -eq '0e0ced1f3478ab19bc9285a57acace6ef1be29283011ecec486aac61e0a1b6f8'
         if (!$ready) {
+            if ($l.Env.JAXE_ANR) { $l.Game['upscaler_sharpening'] = $l.AnrFallbackSharpening }
             $l.Env.Remove('JAXE_ANR')
             if ($l.Env.JAXE_FRAME_GENERATOR -eq 'anr') {
                 $l.Env.Remove('JAXE_FRAME_GENERATOR')
@@ -8881,7 +8887,7 @@ $help = @{
     D_rt_dynamic_shadows = "Ray-traced shadows of moving objects (Series X or PS5 Pro). Off is faster."
     D_motion_blur = "The game's motion blur. Off by default on every PC (Profile = off); on brings it back."
     Vignette = "The darkened screen edges. Off by default on every PC; On brings the game's own back."
-    D_upscaler_sharpening = "Applies to FSR and DLSS. XeSS and the game's own upscaler ignore this setting. Adjust in 10% steps from 0% (off) to 100%."
+    D_upscaler_sharpening = "Applies to FSR, DLSS and native ANR SR/RR. Profile uses 20% for ANR SR/RR. Adjust in 10% steps from 0% (off) to 100%. XeSS and the game's own upscaler ignore this setting."
     RayTracing     = "The game's ray-traced lighting, reflections and shadows. Not a launcher choice: with it off the lighting turns black.`nOn: the game's own. Off: runs the Series S profile, the game's own mode without ray tracing (fastest, a little less detail).`nProfile: On with High end (Series X), Off with Low end (Series S)."
     DebugMode      = "For reporting a new problem (crash or not): the game writes everything it can into its log (what each part of the frame cost on the card, pipelines, memory, dropped draws, crash data, every thread's state at 2, 10 and 30 minutes). Slower and big logs: turn it on, play until the problem shows, close the game and send the logs (Tools > Save Logs). Turn it off for normal play."
     CrashReports   = "After a crash, the launcher can send a crash report to the developers of this jaxe build: the newest logs and settings (what you were doing, why it crashed, this PC's graphics card, processor and memory), with your user name, the PC's name and network addresses taken out.`nAsk prompts when the game crashes, or the next time you open the launcher if it was closed. Always sends without asking. Never only offers to save the logs to your desktop."

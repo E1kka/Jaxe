@@ -287,7 +287,7 @@ help.D_rt_directional_shadows|Raytracing-Sonnenschatten (nur Series X / PS5 Pro)
 help.D_rt_dynamic_shadows|Raytracing-Schatten bewegter Objekte (nur Series X / PS5 Pro). Off ist schneller.
 help.D_motion_blur|Die Bewegungsunsch\u00e4rfe des Spiels. Auf jedem PC standardm\u00e4\u00dfig aus (Profile = off); On bringt sie zur\u00fcck.
 help.Vignette|Die abgedunkelten Bildschirmr\u00e4nder. Auf jedem PC standardm\u00e4\u00dfig aus; On bringt die des Spiels zur\u00fcck.
-help.D_upscaler_sharpening|F\u00fcr FSR und DLSS. XeSS und der spieleigene Upscaler ignorieren diese Einstellung. Von 0 % (aus) bis 100 % in 10-%-Schritten.
+help.D_upscaler_sharpening|F\u00fcr FSR, DLSS und natives ANR SR/RR. Das Profil verwendet f\u00fcr ANR SR/RR 20 %. XeSS und der spieleigene Upscaler ignorieren diese Einstellung. Von 0 % (aus) bis 100 % in 10-%-Schritten.
 help.RayTracing|Die Raytracing-Beleuchtung, -Reflexionen und -Schatten des Spiels. Keine Launcher-Wahl: Ohne sie wird die Beleuchtung schwarz.\nOn: die des Spiels. Off: nutzt das Series-S-Profil, den eigenen Modus des Spiels ohne Raytracing (am schnellsten, etwas weniger Details).\nProfile: On bei High end (Series X), Off bei Low end (Series S).
 help.CrashData|Nur wenn das Spiel abst\u00fcrzt ('device removed'): Der Treiber merkt sich, was die Karte tat, sodass das Log den abgest\u00fcrzten Shader nennt. Etwas langsamer. Einschalten, bis zum Absturz spielen, dann Tools > Logs speichern und die zip senden.
 help.Hdr|HDR10-Bild auf einem HDR-Monitor. Schalte zuerst HDR in Windows ein (Einstellungen > System > Anzeige > HDR verwenden); ohne bleibt das Bild SDR.\nMen\u00fcs und HUD liegen bei 200 Nits (Advanced: JAXE_HDR_PAPER_WHITE=80..500). Frame Generation funktioniert damit.

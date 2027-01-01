@@ -220,6 +220,8 @@ For offline play, install the [Apex ANR 0.2.1 Windows x64 SDK](https://github.co
 4. For optional frame generation, open **Frame generation** and pick **ANR 2x (Native)** through **ANR 6x (Native)**. The existing **ANR (OptiScaler)** choices use a separate add-on. Avoid combining a native choice with a proxy. Disable any manual OptiScaler installation first.
 5. Check **Upscaler** and **Frame gen** separately in the performance overlay. RR uses the scene's material surfaces, with camera data and reflection distances when available. It falls back to SR when it cannot match the surfaces. FSR handles frames ANR cannot upscale. With standalone ANR frame generation, the selected upscaler stays active. Missing native FG leaves the real frames. Image quality and performance still need gameplay testing.
 
+With **Sharpening** set to **Profile**, native ANR SR and RR use 20%. Switching back restores the usual profile strength. Frame generation alone leaves sharpening unchanged. Choose a manual value in the launcher or **F10 → Picture → Upscaler sharpening** to override the profile across upscalers.
+
 To revert, select **FSR** and **Off** for frame generation. You can then remove the separate `bin/anr` folder with the game closed.
 
 </details>

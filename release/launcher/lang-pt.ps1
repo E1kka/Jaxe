@@ -272,7 +272,7 @@ help.D_rt_directional_shadows|Sombras do sol com ray tracing (s\u00f3 Series X /
 help.D_rt_dynamic_shadows|Sombras com ray tracing de coisas em movimento (s\u00f3 Series X / PS5 Pro). Off \u00e9 mais r\u00e1pido.
 help.D_motion_blur|O desfoque de movimento do jogo. Desligado por padr\u00e3o em todo PC (Profile = off); on o traz de volta.
 help.Vignette|As bordas escurecidas da tela. Desligada por padr\u00e3o em todo PC; On traz a do pr\u00f3prio jogo de volta.
-help.D_upscaler_sharpening|FSR e DLSS. O XeSS e o redimensionamento do jogo ignoram este ajuste. De 0% (desativado) a 100% em passos de 10%.
+help.D_upscaler_sharpening|Para FSR, DLSS e ANR SR/RR nativo. O perfil usa 20% para ANR SR/RR. XeSS e o redimensionamento do jogo ignoram este ajuste. De 0% (desativado) a 100% em passos de 10%.
 help.RayTracing|A ilumina\u00e7\u00e3o, os reflexos e as sombras com ray tracing do jogo. N\u00e3o \u00e9 uma escolha do launcher: sem ele a ilumina\u00e7\u00e3o fica preta.\nOn: o do pr\u00f3prio jogo. Off: roda o perfil Series S, o modo do jogo sem ray tracing (o mais r\u00e1pido, um pouco menos de detalhe).\nProfile: On com High end (Series X), Off com Low end (Series S).
 help.CrashData|S\u00f3 quando o jogo fecha ('device removed'): o driver guarda o que a placa fazia, assim o log nomeia o shader que falhou. Um pouco mais lento. Ligue, jogue at\u00e9 fechar e depois Ferramentas > Salvar logs e envie o zip.
 help.Hdr|Imagem HDR10 em monitor HDR. Ative o HDR no Windows antes (Configura\u00e7\u00f5es > Sistema > V\u00eddeo > Usar HDR); sem isso a imagem continua SDR.\nMenus e HUD a 200 nits (Advanced: JAXE_HDR_PAPER_WHITE=80..500). A gera\u00e7\u00e3o de quadros funciona com ele.

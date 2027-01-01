@@ -745,6 +745,8 @@ try {
             $s = @{} + $s
             $s.Upscaler = 'ANR RR (Experimental)'
             $s.FrameGen = 'ANR 6x (Native)'
+            $s.Profile = 'High end'
+            $s.D_upscaler_sharpening = 'Profile'
             $s.Taa = 'Default'
             $s.AmdNrEnabled = 'On'
             $s.Multiplayer = 'Off'
@@ -758,7 +760,8 @@ try {
                 if ($blocked.Env.JAXE_ANR -or $blocked.Env.JAXE_FRAME_GENERATOR -eq 'anr') { throw "ANR escaped $guard" }
             }
             [void](Start-Game $s $hw)
-            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr' -or 'game: frame_generation = off' -notin $runs[-1]) {
+            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr' -or 'game: frame_generation = off' -notin $runs[-1] -or
+                'game: upscaler_sharpening = 1' -notin $runs[-1]) {
                 throw 'Missing SDK did not fall back'
             }
             [void][IO.Directory]::CreateDirectory("$Bin\anr\programs")
@@ -771,7 +774,9 @@ try {
             }
             [void](Start-Game $s $hw)
             if ($env:JAXE_ANR -ne 'rr' -or $env:JAXE_FRAME_GENERATOR -ne 'anr' -or $env:JAXE_FRAME_GENERATION -ne '6x' -or
-                'game: frame_gen = default' -notin $runs[-1]) { throw 'ANR did not reach the child settings' }
+                'game: frame_gen = default' -notin $runs[-1] -or 'game: upscaler_sharpening = 0.2' -notin $runs[-1]) {
+                throw 'ANR did not reach the child settings'
+            }
             $s.Upscaler = 'FSR'
             $s.FrameGen = 'Off'
             $s.AmdNrEnabled = 'Off'
