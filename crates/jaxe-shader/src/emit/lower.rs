@@ -97,7 +97,7 @@ pub(crate) struct Parts<'a> {
     /// Mesh: what the group id arrives multiplied by.
     pub mesh_stride: u32,
     pub unused_texcoords: &'static [u32],
-    /// The registers of the textures to sample as arrays of cubes ([`Lower::array_kind`]).
+    /// Sorted registers of the textures to sample as arrays of cubes ([`Lower::array_kind`]).
     pub cube_arrays: Vec<u32>,
 }
 
@@ -11483,8 +11483,11 @@ impl<'a> Lower<'a> {
     /// The host's kind for the console's 2D array dimension: a 2D array (7), or an array of
     /// cubes (9) where [`Parts::cube_arrays`] names the view's register.
     fn array_kind(&self, src: &Source) -> u32 {
+        if self.x.cube_arrays.is_empty() {
+            return 7;
+        }
         let cubes = self.used_kind(src).is_some_and(|u| {
-            u.kind == ResourceType::Srv && self.x.cube_arrays.contains(&u.lower_bound)
+            u.kind == ResourceType::Srv && self.x.cube_arrays.binary_search(&u.lower_bound).is_ok()
         });
         if cubes { 9 } else { 7 }
     }
