@@ -716,6 +716,8 @@ Open the source checkout in Codex and say `process prs`. The [PR review skill](.
 
 ## Credits and licensing
 
+[**Thank you**](THANKS.md) to the people and projects behind Jaxe. See whose work we adapted and what it made possible.
+
 The [gameplay script fixes](docs/script-fixes.md) adapt script corrections and timing rules from [EngineHook](https://git.gtahub.st/system/EngineHook-archive) (GPL-3.0-or-later). They are enabled automatically in single-player. Set `JAXE_SCRIPT_FIXES=0` and restart to disable them.
 
 [SavageCore's Quicksave](https://github.com/SavageCore/larp-quicksave/tree/060db202b3c075bfaa29736169e29849717a7f9a) and the Jaxe adaptation use GPL-3.0-or-later. Packages with the mod include its license, source and build instructions under `licenses/quicksave`.
