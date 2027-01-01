@@ -115,7 +115,19 @@ struct Line {
 }
 
 /// A list with calls to make.
-struct Job(usize, Arc<Stream>);
+struct Job(usize, Arc<Stream>, #[cfg(feature = "bench")] Option<std::time::Instant>);
+
+impl Job {
+    fn new(this: usize, stream: Arc<Stream>) -> Self {
+        Self(
+            this,
+            stream,
+            #[cfg(feature = "bench")]
+            crate::producer_trace::work_start(),
+        )
+    }
+}
+
 static JOBS: Mutex<VecDeque<Job>> = Mutex::new(VecDeque::new());
 static GIVEN: Condvar = Condvar::new();
 
@@ -193,7 +205,7 @@ fn hand_over(this: This, s: &Arc<Stream>) {
     let give = !line.running && line.chunks.len() == 1;
     drop(line);
     if give {
-        lock(&JOBS).push_back(Job(this as usize, s.clone()));
+        lock(&JOBS).push_back(Job::new(this as usize, s.clone()));
         GIVEN.notify_one();
     }
 }
@@ -204,11 +216,19 @@ fn run_line(this: This, s: &Arc<Stream>) -> bool {
 }
 
 fn translate(this: This, s: &Arc<Stream>, background: bool) -> bool {
+    // Drop the scope after the stream mutex, including on early release.
+    #[cfg(feature = "bench")]
+    let _activity;
     let mut line = lock(&s.line);
     if line.running || line.chunks.is_empty() {
         return false;
     }
     line.running = true;
+    #[cfg(feature = "bench")]
+    {
+        let site = if background { "list_worker" } else { "list_local" };
+        _activity = crate::producer_trace::activity(site, Some(this as usize));
+    }
     while !line.chunks.is_empty() {
         if background && demand::paused(s) {
             // Release ownership before requeueing. A racing drain may
@@ -216,7 +236,11 @@ fn translate(this: This, s: &Arc<Stream>, background: bool) -> bool {
             line.running = false;
             s.ended.notify_all();
             drop(line);
-            lock(&JOBS).push_back(Job(this as usize, s.clone()));
+            #[cfg(feature = "bench")]
+            if let Some(mut activity) = _activity {
+                activity.paused();
+            }
+            lock(&JOBS).push_back(Job::new(this as usize, s.clone()));
             GIVEN.notify_one();
             return false;
         }
@@ -239,15 +263,22 @@ fn translate(this: This, s: &Arc<Stream>, background: bool) -> bool {
 
 /// Makes the calls in `words`, in order.
 fn make(this: This, words: &mut [u64]) {
+    #[cfg(feature = "bench")]
+    let work = crate::producer_trace::work();
     let (end, base) = (words.len(), words.as_mut_ptr());
     let (mut at, mut calls) = (0, 0);
     let mut totals = packet::Totals::default();
     while at < end {
         // Zero cannot be a Run pointer. Native blocks have the same end
         // offset as ordinary records and never span a worker handoff.
+        #[cfg(feature = "bench")]
+        let start = crate::producer_trace::work_start();
         if words[at] == 0 {
             let next = words[at + 1] as usize;
-            calls += packet::execute(this, &words[at + 2..next], &mut totals);
+            let count = packet::execute(this, &words[at + 2..next], &mut totals);
+            #[cfg(feature = "bench")]
+            crate::producer_trace::operation(start, "list_packet", count);
+            calls += count;
             at = next;
             continue;
         }
@@ -258,7 +289,13 @@ fn make(this: This, words: &mut [u64]) {
             run(this, base.add(at + 2));
             at = *base.add(at + 1) as usize;
         }
+        #[cfg(feature = "bench")]
+        crate::producer_trace::operation(start, "list_callback", 1);
         calls += 1;
+    }
+    #[cfg(feature = "bench")]
+    if let Some(work) = work {
+        work.finish("list_chunk", calls);
     }
     totals.publish();
     if crate::native_trials::options().roots {
@@ -289,6 +326,8 @@ fn drain_list(this: This, sample: &mut profile::Submission) {
         }
         let line = lock(&s.line);
         if line.running {
+            #[cfg(feature = "bench")]
+            let _waiting = crate::producer_trace::activity("list_wait", Some(this as usize));
             sample.wait(|| drop(s.ended.wait(line).unwrap_or_else(|e| e.into_inner())));
         } else if line.chunks.is_empty() {
             return;
@@ -317,6 +356,8 @@ pub(crate) fn submitted(lists: &[This]) {
         drain_list(this, &mut sample);
     }
     let elapsed = began.elapsed();
+    #[cfg(feature = "bench")]
+    crate::producer_trace::since("list_submit", began, lists.len() as u64);
     sample.finish(elapsed);
     COUNTS[2].fetch_add(elapsed.as_micros() as u64, Relaxed);
 }
@@ -339,15 +380,31 @@ pub(crate) fn line(frames: f64) {
 fn worker(can_yield: bool) {
     crate::host::frame_thread();
     loop {
-        let Job(this, s) = {
+        #[cfg(feature = "bench")]
+        let mut parking = crate::producer_trace::Parking::default();
+        let job = {
             let mut jobs = lock(&JOBS);
             loop {
                 match demand::next(&mut jobs) {
                     Some(job) => break job,
-                    None => jobs = GIVEN.wait(jobs).unwrap_or_else(|e| e.into_inner()),
+                    None => {
+                        #[cfg(feature = "bench")]
+                        let sleep = crate::producer_trace::work_start().map(|at| (at, !jobs.is_empty()));
+                        jobs = GIVEN.wait(jobs).unwrap_or_else(|e| e.into_inner());
+                        #[cfg(feature = "bench")]
+                        if let Some((at, pending)) = sleep {
+                            parking.slept(at, pending);
+                        }
+                    }
                 }
             }
         };
+        #[cfg(feature = "bench")]
+        {
+            parking.finish();
+            crate::producer_trace::queued(job.2, job.0);
+        }
+        let Job(this, s, ..) = job;
         // Yield at most once per job on one automatic worker. Neither
         // the submitter nor a worker holding a list lock ever waits here.
         if can_yield && crate::work::serving_late_read() && crate::frame_lab::policy("worker", true) {
@@ -1368,6 +1425,19 @@ mod tests {
         push_maybe(&mut none, std::ptr::null::<u32>(), 9);
         assert_eq!(none, [0]);
     }
+}
+
+#[cfg(all(test, feature = "bench"))]
+pub(crate) fn replay_trace_fixture() {
+    unsafe fn slow(_: This, _: *mut u64) {
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    let stream = Arc::new(Stream::default());
+    let mut words = Vec::new();
+    append(&mut words, slow, |_| {});
+    lock(&stream.line).chunks.push_back(words);
+    // The test callback ignores the list pointer.
+    assert!(translate(std::ptr::null(), &stream, true));
 }
 
 #[cfg(test)]

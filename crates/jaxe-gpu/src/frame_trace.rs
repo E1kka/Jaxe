@@ -54,6 +54,10 @@ pub fn enabled() -> bool {
 pub fn storage(elapsed: Duration, bytes: u32) {
     if let Some(end) = crate::queue_trace::begin() {
         crate::queue_trace::span("storage", end - elapsed, end, 0);
+        #[cfg(feature = "bench")]
+        if crate::producer_trace::detailed() && bytes > 0 {
+            crate::producer_trace::emit("storage_done", end, 0, u64::from(bytes), false);
+        }
     }
     STORAGE_US.fetch_add(elapsed.as_micros() as u64, Relaxed);
     STORAGE_BYTES.fetch_add(u64::from(bytes), Relaxed);

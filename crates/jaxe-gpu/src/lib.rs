@@ -73,6 +73,8 @@ pub mod dlssfg;
 pub mod ffx;
 mod frame_lab;
 pub mod frame_trace;
+#[cfg(feature = "bench")]
+pub mod producer_trace;
 pub mod queue_trace;
 pub mod frame_work;
 mod gpu_cost;

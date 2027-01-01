@@ -185,6 +185,8 @@ impl Fence {
     /// `self.waiters` when `value` has not been reached yet, then waits on
     /// `self.changed` under `self.waiters` so signals from [`set`] cannot be lost.
     fn wait_null_event_with(&self, value: u64, settle: impl FnOnce()) -> HRESULT {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Fence);
         if self.value.load(Ordering::Acquire) >= value {
             return S_OK;
         }

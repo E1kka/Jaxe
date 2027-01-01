@@ -122,6 +122,8 @@ impl History {
 }
 
 pub(crate) fn start() {
+    #[cfg(feature = "bench")]
+    crate::producer_trace::start();
     if std::env::var("JAXE_QUEUE_TRACE").as_deref() == Ok("1")
         && HISTORY.set(History::new()).is_ok()
     {
@@ -160,28 +162,43 @@ fn record(site: &'static str, end: Instant, us: u64, seq: u64) {
 }
 
 #[inline]
+fn timing() -> bool {
+    #[cfg(feature = "bench")]
+    if crate::producer_trace::enabled() {
+        return true;
+    }
+    ACTIVE.load(Relaxed)
+}
+
+#[inline]
 pub(crate) fn begin() -> Option<Instant> {
-    ACTIVE.load(Relaxed).then(Instant::now)
+    timing().then(Instant::now)
 }
 
 #[inline]
 pub(crate) fn producer() {
-    if ACTIVE.load(Relaxed) {
+    if timing() {
         PRODUCER.set(true);
     }
 }
 
 pub(crate) fn point(site: &'static str, seq: u64) {
     if let Some(now) = begin() {
-        record(site, now, 0, seq);
+        #[cfg(feature = "bench")]
+        crate::producer_trace::emit(site, now, 0, seq, true);
+        if ACTIVE.load(Relaxed) {
+            record(site, now, 0, seq);
+        }
     }
 }
 
 #[inline]
 pub(crate) fn enqueue(at: Instant, seq: u64) {
-    if ACTIVE.load(Relaxed) {
+    if timing() {
         PRODUCER.set(true);
-        record("enqueue", at, 0, seq);
+        if ACTIVE.load(Relaxed) {
+            record("enqueue", at, 0, seq);
+        }
     }
 }
 
@@ -191,6 +208,8 @@ pub(crate) fn completion(at: Instant, seq: u64) {
 
 #[inline]
 pub(crate) fn span(site: &'static str, start: Instant, end: Instant, seq: u64) {
+    #[cfg(feature = "bench")]
+    crate::producer_trace::interval(site, start, end, seq);
     if ACTIVE.load(Relaxed) && end.saturating_duration_since(start) >= MIN_SPAN {
         record(site, end, end.duration_since(start).as_micros() as u64, seq);
     }
@@ -206,7 +225,7 @@ pub(crate) fn elapsed(site: &'static str, start: Instant, seq: u64) {
 /// Never record caller addresses, handles or data supplied by the title.
 #[inline]
 pub fn title_wait() -> Option<Instant> {
-    (ACTIVE.load(Relaxed) && PRODUCER.get()).then(Instant::now)
+    (timing() && PRODUCER.get()).then(Instant::now)
 }
 
 pub fn waited(start: Instant, sleep: bool) {

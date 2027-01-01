@@ -217,11 +217,16 @@ fn push(work: Work) {
     let at = Instant::now();
     line.queue.push_back((work, at));
     line.pushed += 1;
+    #[cfg(feature = "bench")]
+    let sequence = line.pushed;
     queue_trace::enqueue(at, line.pushed);
     PUSHED.store(line.pushed, SeqCst);
     STATS[QUEUED_MOST].fetch_max(line.queue.len() as u64, Relaxed);
     drop(line);
     if signal { GIVEN.notify_one(); }
+    // Sample after releasing the FIFO lock. The timestamp is the actual push.
+    #[cfg(feature = "bench")]
+    crate::producer_trace::emit("enqueue", at, 0, sequence, true);
 }
 
 /// Enqueues a detached title submission (taken starting at `began`).
