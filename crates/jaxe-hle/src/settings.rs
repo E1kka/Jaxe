@@ -95,6 +95,14 @@ impl Opt {
         {
             return When::Start("reflection settings are applied at startup");
         }
+        // Down from ultra the title keeps parts of its lighting at ultra's size until it starts again:
+        // squares on shiny surfaces, dark shade (LarpCity #1146 holds the same step back).
+        if self.def.key == "global_illumination_quality" {
+            let ultra = self.def.choices.iter().find(|c| c.text == "ultra").map(|c| c.value);
+            if ultra.is_some() && self.written().or(self.title) == ultra {
+                return When::Start("the title does not leave ultra lighting cleanly while it runs");
+            }
+        }
         if (self.def.target.is_lens() || self.def.target == Target::VehicleHeight)
             && !crate::fov::available()
         {
@@ -1237,19 +1245,21 @@ pub unsafe fn applying(block: *mut u8) {
     }
     s.applied = true;
     s.applied_lod = None;
+    let trees = jaxe_core::config::driving().trees;
     let mut ours = Vec::new();
     for o in &mut s.opts {
         // SAFETY: the caller's block.
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
-        // Keep tree and impostor quality paired without extending object distance.
-        let tree_quality = (matches!(o.def.key, "tree_quality" | "imposter_quality")
-            && (was == 0.0 || was == 1.0)
-            && jaxe_core::config::driving().trees)
-            .then_some(2.0);
-        let fallback =
-            tree_quality.or_else(|| pro_detail.then(|| pro_detail_default(o.def)).flatten());
+        // Keep 1.5 recorded on subsequent applies so world initialization can
+        // restore it. Preserve custom distances and explicit player settings.
+        let fallback = match o.def.key {
+            "tree_quality" | "imposter_quality" if trees && matches!(was, 0.0 | 1.0) => Some(2.0),
+            "lod_scale" if trees && matches!(was, 1.0 | 1.5) => Some(1.5),
+            _ if pro_detail => pro_detail_default(o.def),
+            _ => None,
+        };
         match o.written().or(fallback) {
             None => o.title = Some(was),
             Some(v) => {

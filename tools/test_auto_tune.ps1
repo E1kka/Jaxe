@@ -6,7 +6,7 @@ $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile(
     (Resolve-Path -LiteralPath $Launcher).Path, [ref]$null, [ref]$errors)
 if ($errors) { throw $errors[0] }
-$functions = 'Invoke-Tune','Wait-TuneStep','Set-RadeonLighting','Test-RadeonLightingFiles','Set-LensEffects','Test-FlareEngine','Get-LensEffectsIssue','Set-StreamPolicy','Select-PlayEngine','Start-Game','Start-Benchmark','Confirm-Rx6000Bench','Initialize-BenchmarkSave','Get-SaveSlots','Get-SaveAccount','Sync-FromGame','Sync-FromGameNow','Read-Form','Save-Settings',
+$functions = 'Invoke-Tune','Wait-TuneStep','Set-RadeonLighting','Test-RadeonLightingFiles','Set-LensEffects','Test-FlareEngine','Get-LensEffectsIssue','Set-StreamPolicy','Select-PlayEngine','Start-Game','Start-Benchmark','Confirm-Rx6000Bench','Initialize-BenchmarkSave','Get-SaveSlots','Get-SaveAccount','Sync-FromGame','Sync-FromGameNow','Sync-FromRestart','Read-Form','Save-Settings',
     'Set-GameSettings','Set-LearnedFsrScale','Get-HardwareSupport','Get-Launch','Set-ReflectionSettings','Resolve-AmdNrQuick','Get-LinkedFrameGen','Get-Profile','Get-ProfileDisplay','Get-Series',
     'Get-SeriesProfile','Get-ThemeHex','Get-UltrawideSize','Remove-Star','Get-GameResolution',
     'Get-GameUltrawide','Get-GameQuality','Get-GameDisplay','Get-GameFsrVersion','Set-FrameGenKey',
@@ -547,6 +547,30 @@ try {
         [void](Start-Game $radv $hw)
         if ($script:lastEngine -ne "$folder\jaxe.exe" -or [IO.File]::ReadAllText($script:lastEngine) -ne 'test engine' -or
             [IO.File]::ReadAllText("$folder\D3D12\D3D12Core.dll") -ne 'sdk') { throw 'Incorrect RADV Play directory' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV loaded VISE with the menu off' }
+        $radv.ModMenu = 'On'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -notcontains '--radv-vise' -or
+            [array]::IndexOf($script:lastArguments, '--radv-vise') -ge [array]::IndexOf($script:lastArguments, '--') -or
+            !($runs[-1] -match '^vise: .*menu key: F8') -or (Test-Path -LiteralPath "$folder\xinput1_4.dll")) {
+            throw 'RADV Play did not select the shared VISE installation and saved key'
+        }
+        $radv.GraphicsDriver = 'DX12'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise' -or !($runs[-1] -match '^vise: .*menu key: F8')) {
+            throw 'Switching to DX12 changed the key or requested a second VISE load'
+        }
+        $radv.GraphicsDriver = 'RADV (Experimental)'
+        $script:viseAvailable = $false
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV requested VISE after failed deployment' }
+        $script:viseAvailable = $true
+        $radv.Multiplayer = 'On'
+        if (!(Start-Game $radv $hw)) { throw 'Expected Play to start' }
+        if ($script:lastArguments -contains '--radv-vise') { throw 'RADV requested VISE in multiplayer' }
+        $radv.Multiplayer = 'Off'
+        $radv.ModMenu = 'Off'
+        Write-Output 'PASS RADV shares the verified VISE installation and respects the menu setting, deployment failure and multiplayer'
         [IO.File]::WriteAllText("$folder\dxgi.dll", 'corrupt')
         $script:lastEngine = $null
         [void](Start-Game $radv $hw)
@@ -717,6 +741,49 @@ try {
         function Update-PlayPackages {}
         function Get-Xess { $true }
         function Get-Anr { $true }
+        & {
+            $s = @{} + $s
+            $s.Upscaler = 'ANR RR (Experimental)'
+            $s.FrameGen = 'ANR 6x (Native)'
+            $s.Profile = 'High end'
+            $s.D_upscaler_sharpening = 'Profile'
+            $s.Taa = 'Default'
+            $s.AmdNrEnabled = 'On'
+            $s.Multiplayer = 'Off'
+            $expected = Get-Launch $hw $s
+            if ($expected.Env.JAXE_ANR -ne 'rr' -or $expected.Env.JAXE_FRAME_GENERATOR -ne 'anr' -or
+                $expected.AmdNr -or $expected.Opti) { throw 'ANR did not win the explicit selection' }
+            foreach ($guard in 'Multiplayer','_Bench') {
+                $limited = $s.Clone()
+                $limited[$guard] = 'On'
+                $blocked = Get-Launch $hw $limited
+                if ($blocked.Env.JAXE_ANR -or $blocked.Env.JAXE_FRAME_GENERATOR -eq 'anr') { throw "ANR escaped $guard" }
+            }
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr' -or 'game: frame_generation = off' -notin $runs[-1] -or
+                'game: upscaler_sharpening = 1' -notin $runs[-1]) {
+                throw 'Missing SDK did not fall back'
+            }
+            [void][IO.Directory]::CreateDirectory("$Bin\anr\programs")
+            [IO.File]::WriteAllText("$Bin\anr\path_table.json", '{}')
+            [IO.File]::WriteAllText("$Bin\anr\anr.dll", 'inert fixture')
+            $hashFile = ${function:Get-Sha256}
+            function Get-Sha256($path) {
+                if ($path -eq "$Bin\anr\anr.dll") { return '0e0ced1f3478ab19bc9285a57acace6ef1be29283011ecec486aac61e0a1b6f8' }
+                & $hashFile $path
+            }
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -ne 'rr' -or $env:JAXE_FRAME_GENERATOR -ne 'anr' -or $env:JAXE_FRAME_GENERATION -ne '6x' -or
+                'game: frame_gen = default' -notin $runs[-1] -or 'game: upscaler_sharpening = 0.2' -notin $runs[-1]) {
+                throw 'ANR did not reach the child settings'
+            }
+            $s.Upscaler = 'FSR'
+            $s.FrameGen = 'Off'
+            $s.AmdNrEnabled = 'Off'
+            [void](Start-Game $s $hw)
+            if ($env:JAXE_ANR -or $env:JAXE_FRAME_GENERATOR -eq 'anr') { throw 'Native ANR persisted after deselection' }
+            'PASS native ANR Play, missing SDK, offline guards and stock fallback'
+        }
         $s.Upscaler = 'DittoSR (Experimental)'
         $s.FsrVersion = '4.1 (FSR 4)'
         $s.UpscaleQuality = 'Balanced'

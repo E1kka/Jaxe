@@ -911,18 +911,27 @@ pub fn not_read(len: u64) {
 /// the value of the memory field) on. The title's read is issued with this
 /// address. It is a write-only destination until completion. A reused
 /// block can contain earlier bytes, so each successful storage request
-/// must replace its entire held range, zeroing any short tail. Never null: for a
+/// must replace its entire held range, zeroing any short tail. For a
 /// handle not known, or with no open change, the bytes are dropped when they
-/// have landed (counted, said once).
-pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
+/// have landed (counted, said once). None where there is no memory left: the
+/// caller makes no read, and the change goes on without its levels, as after
+/// a failed one.
+pub fn read_into(handle: u64, offset: u64, len: u64) -> Option<*mut u8> {
     if len == 0 {
-        return std::ptr::NonNull::<u8>::dangling().as_ptr();
+        return Some(std::ptr::NonNull::<u8>::dangling().as_ptr());
     }
-    add(READS, 1);
-    add(READ_BYTES, len);
     // Keep allocation outside the registry. Storage owns the writes and
     // completes the whole held range before a successful read can be used.
-    let memory = Memory::for_read(len as usize);
+    let Some(memory) = Memory::for_read(len as usize) else {
+        premise(UNLANDED, || {
+            format!(
+                "no memory for a read of {len:#x} bytes into handle {handle:#x}: its levels are not uploaded"
+            )
+        });
+        return None;
+    };
+    add(READS, 1);
+    add(READ_BYTES, len);
     with_mips(|m| {
         let mut check = None;
         let change = match mip_record(m, handle) {
@@ -999,7 +1008,7 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> *mut u8 {
             },
         );
         BUFFERS.fetch_add(1, Relaxed);
-        at
+        Some(at)
     })
 }
 
@@ -1017,9 +1026,11 @@ fn a_mip_read_stays_registered_until_both_parts_land() {
         shifted: false,
         content: None,
     });
-    assert!(!read_into(handle, 0, 0).is_null());
+    assert!(read_into(handle, 0, 0).is_some());
     assert!(!reads_pending(handle));
-    let at = read_into(handle, 0, 64) as usize;
+    let at = read_into(handle, 0, 64).unwrap() as usize;
+    // One without memory is left out: the change waits for the other alone.
+    assert!(read_into(handle, 0, isize::MAX as u64).is_none());
     issued(handle);
     let first = destination(at, 32);
     let last = destination(at + 32, 32);

@@ -172,6 +172,48 @@ pub(crate) fn with_state_now(
     with_state(this, f);
 }
 
+/// Keep the ANR bridge at the end of a dedicated list. Its queue hooks
+/// split work after evaluation. Retain the title's waits and normal list
+/// retirement order, including for a fallback recorded on the last part.
+pub(crate) fn with_upscaler(
+    this: This,
+    isolate: bool,
+    f: impl FnOnce(
+        &crate::host::HostList,
+        Option<(&crate::host::HostList, &crate::host::HostList)>,
+        &mut crate::draw::State,
+    ),
+) {
+    if !isolate {
+        return with_state_now(this, |list, state| f(list, None, state));
+    }
+    noted::drain(this);
+    let Some(kind) = host_list(this).map(|h| h.kind) else { return };
+    let Some(pass) = fresh_list(kind) else {
+        return with_state(this, |list, state| f(list, None, state));
+    };
+    let Some(next) = fresh_list(kind) else {
+        pass.close();
+        return with_state(this, |list, state| f(list, None, state));
+    };
+    with_state(this, |current, state| {
+        f(current, Some((&pass, &next)), state);
+    });
+    // SAFETY: as in cut(), only this thread owns the recording. The
+    // callback no longer borrows the active part or its draw state.
+    let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    let current = list.host.replace(next).expect("recording a title list");
+    let open = crate::query::hand_over(&current);
+    current.close();
+    pass.close();
+    list.earlier.push(Part { waits: std::mem::take(&mut list.gate), host: current });
+    list.earlier.push(Part { waits: Vec::new(), host: pass });
+    if let Some(host) = list.host.as_ref() {
+        list.state.lock().replay(host);
+        crate::query::take_over(host, open);
+    }
+}
+
 /// Runs `f` with the host list and draw state of a title list, if there
 /// is a host GPU.
 #[inline(always)]
@@ -805,6 +847,8 @@ where
             chunks.append(&mut slot.chunks);
             leases.append(&mut slot.leases);
         }
+        #[cfg(feature = "bench")]
+        crate::producer_trace::since("recycle_join", t_join, workers as u64);
         LAND_PARTS[3].fetch_add(
             t_join.elapsed().as_micros() as u64,
             std::sync::atomic::Ordering::Relaxed,
@@ -1201,6 +1245,8 @@ fn taking(list: &List, host: &crate::host::HostList) {
 /// writes ([`end_at_write`]) gives its parts in order, its upload memory and
 /// draw state going with the last.
 pub(crate) fn detach(lists: &[This]) -> (Vec<Detached>, Vec<usize>) {
+    #[cfg(feature = "bench")]
+    let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Detach);
     let mut taken: Vec<Detached> = Vec::new();
     // The lists taken, with the places of their host lists in `taken`.
     let mut seen: Vec<(This, Vec<usize>)> = Vec::new();
@@ -1380,6 +1426,8 @@ extern "system" fn list_type(this: This) -> u32 {
     unsafe { (*this.cast::<List>()).kind }
 }
 extern "system" fn close(this: This) -> HRESULT {
+    #[cfg(feature = "bench")]
+    let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Close);
     #[cfg(feature = "diagnostics")]
     let _timing = crate::mip_trace::span(crate::mip_trace::Kind::CloseList, 0);
     crate::frame_lab::note(crate::frame_lab::Op::Close);
@@ -1390,6 +1438,8 @@ extern "system" fn close(this: This) -> HRESULT {
     S_OK
 }
 extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT {
+    #[cfg(feature = "bench")]
+    let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Reset);
     crate::frame_lab::note(crate::frame_lab::Op::Reset);
     if allocator.is_null() {
         return E_INVALIDARG;

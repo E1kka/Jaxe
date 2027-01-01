@@ -20,8 +20,9 @@ const MIN_WHEEL_SENS: f32 = 0.0005;
 const MAX_WHEEL_SENS: f32 = 0.1;
 /// If `look_pull` has not fired for this long during captured gameplay, the
 /// camera is locked (e.g., carjacking / fishing / lockpicking minigame) and
-/// mouse deltas automatically feed the virtual Right Stick.
-const AUTO_RIGHT_STICK_IDLE_US: u64 = 80_000;
+/// mouse deltas automatically feed the virtual Right Stick. Longer than a slow
+/// frame: its camera asks late, and the movement made meanwhile is its turn.
+const AUTO_RIGHT_STICK_IDLE_US: u64 = 250_000;
 const DEFAULT_MAP_DRAG_SENS: f32 = 2.5;
 const MIN_MAP_DRAG_SENS: f32 = 0.05;
 const MAX_MAP_DRAG_SENS: f32 = 50.0;
@@ -1603,6 +1604,19 @@ pub fn pending_mouse_delta() -> (i32, i32) {
     (RAW_DX.load(Ordering::Relaxed), RAW_DY.load(Ordering::Relaxed))
 }
 
+/// The right stick as frame warp turns the picture by it: at rest while a menu, the map or the weapon wheel has
+/// the stick, as [`pending_mouse_delta`] is then. The camera stands still there, and so must the picture.
+/// (vodka's frame warp locks its turn in menus too: a1070b55, skuza-oss, GPL-3.0-or-later.)
+pub(super) fn warp_stick(pad: Option<PadState>) -> Option<(f32, f32)> {
+    pad.map(|p| {
+        if crate::mousehook::is_menu_or_paused() || crate::mousehook::is_radial_wheel_active() {
+            (0.0, 0.0)
+        } else {
+            (p.right_x, p.right_y)
+        }
+    })
+}
+
 pub fn take_mouse_delta_for_block(block_addr: usize) -> (i32, i32) {
     take_mouse_delta_at(block_addr, now())
 }
@@ -3061,6 +3075,24 @@ mod tests {
         mnk::queue_wheel(120);
         poll();
         assert_eq!(mnk::poll_wheel_key(), Some(mnk::WHEEL_UP));
+    }
+
+    #[test]
+    fn the_stick_turns_the_warped_picture_in_play_only() {
+        const NAME: &str = concat!(
+            "modules::gameinput::native_mouse::tests::",
+            "the_stick_turns_the_warped_picture_in_play_only"
+        );
+        if mnk::alone(NAME, None, &[]).is_none() {
+            return;
+        }
+        let pad = Some(PadState { right_x: 0.75, right_y: -0.5, ..Default::default() });
+        crate::mousehook::test_pause(false);
+        assert_eq!(warp_stick(pad), Some((0.75, -0.5)));
+        crate::mousehook::test_pause(true);
+        assert_eq!(warp_stick(pad), Some((0.0, 0.0)));
+        // No pad is not a pad at rest.
+        assert_eq!(warp_stick(None), None);
     }
 
     #[test]

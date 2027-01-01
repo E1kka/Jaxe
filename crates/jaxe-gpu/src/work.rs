@@ -77,6 +77,19 @@ static REASONS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 pub(crate) fn miss(reason: Miss) {
     REASONS[reason as usize].fetch_add(1, Relaxed);
 }
+/// Counts by [`Miss`] as text, most first, named as in "dropped work totals".
+pub(crate) fn by_reason(n: &[u64; 13]) -> String {
+    const NAMES: [&str; 13] = [
+        "unset", "skipped", "pending", "translation", "refused", "pipeline_kind", "binding",
+        "input_buffers", "rectangle", "reflection", "builder", "mesh", "indirect",
+    ];
+    let mut parts: Vec<_> = n.iter().zip(NAMES).filter(|(n, _)| **n != 0).collect();
+    if parts.is_empty() {
+        return "none".into();
+    }
+    parts.sort_by_key(|(n, _)| std::cmp::Reverse(**n));
+    parts.iter().map(|(n, name)| format!("{n} {name}")).collect::<Vec<_>>().join(", ")
+}
 pub(crate) fn report() {
     static N: AtomicU64 = AtomicU64::new(0);
     if N.fetch_add(1, Relaxed) % 5 != 0 {

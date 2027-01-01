@@ -2483,14 +2483,14 @@ pub(crate) fn take_frame() -> Vec<String> {
 }
 
 /// Draws, mesh dispatches and dispatches recorded but not run on the host
-/// (no host pipeline) since the last call.
-pub(crate) fn take_dropped() -> u64 {
-    DROPPED.swap(0, Ordering::Relaxed)
+/// since the last call, by [`Miss`].
+pub(crate) fn take_dropped() -> [u64; 13] {
+    DROPPED.each_ref().map(|n| n.swap(0, Ordering::Relaxed))
 }
 
 /// Draws and dispatches dropped since the last [`take_dropped`].
 pub(crate) fn dropped_now() -> u64 {
-    DROPPED.load(Ordering::Relaxed)
+    DROPPED.iter().map(|n| n.load(Ordering::Relaxed)).sum()
 }
 /// A root SRV's dynamic slot in a list, and the host copy it shows.
 type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
@@ -2941,7 +2941,7 @@ fn descriptor_group_requires_same_list_heap_and_contents() {
     assert_eq!(scratch.existing_group(7, 9, &[2, 1]), None);
 }
 
-static DROPPED: AtomicU64 = AtomicU64::new(0);
+static DROPPED: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
 // Keep the reason for a missing pipeline separate from a failure after
 // obtaining one. Only the latter is a failure of the emulated draw.
@@ -2979,7 +2979,21 @@ fn legacy_mesh_dispatch_preserves_missing_pipeline_reasons_and_draw_failure() {
 
 fn lost_draw(pipeline: usize, why: Miss) {
     crate::pipeline::attribute(pipeline as This, why);
-    DROPPED.fetch_add(1, Ordering::Relaxed);
+    DROPPED[why as usize].fetch_add(1, Ordering::Relaxed);
+}
+
+#[test]
+fn dropped_draws_keep_their_reasons_and_total() {
+    for why in [Miss::Bind, Miss::Pending, Miss::Bind, Miss::Skipped] {
+        lost_draw(0, why);
+    }
+    // Indirect work is attributed too, but this count never included it.
+    crate::pipeline::attribute(std::ptr::null_mut(), Miss::Indirect);
+    assert_eq!(dropped_now(), 4);
+    let lost = take_dropped();
+    assert_eq!(lost.iter().sum::<u64>(), 4);
+    assert_eq!(crate::work::by_reason(&lost), "2 binding, 1 skipped, 1 pending");
+    assert_eq!(crate::work::by_reason(&take_dropped()), "none");
 }
 
 /// Marks the last traced draw as not run on the host.
@@ -4105,6 +4119,9 @@ impl State {
             crate::capture::note_target(record.resource);
             Some(host.dsv(texture, record.depth_desc().as_ref()))
         });
+        if self.target_views.len() == 6 && crate::anr::requested() == crate::anr::abi::RR {
+            crate::anr::guides::targets(&self.target_views, self.depth);
+        }
         self.targets_key = self
             .targets
             .iter()
@@ -5926,6 +5943,27 @@ impl State {
         work: crate::reflection::Work<'_>,
         prior: Option<Box<(u64, crate::reflection::Pair)>>,
     ) -> bool {
+        let bound = self.reflection_filters(list, p, work, prior);
+        if bound && list.kind == crate::allocators::DIRECT
+            && crate::anr::requested() == crate::anr::abi::RR
+            && let Some(stage) = p.stages.first()
+            && stage.shader.hash.as_str() == "71883e40620a567a"
+            && let [Root::Table(scene), Root::Table(table), ..] = self.roots_ref(true).as_slice()
+            && crate::anr::guides::capture(list, *scene, *table, &stage.translated().used).is_some()
+        {
+            self.after_foreign(list);
+            return self.bind(list, p, true);
+        }
+        bound
+    }
+
+    fn reflection_filters(
+        &mut self,
+        list: &HostList,
+        p: &HostPipeline,
+        work: crate::reflection::Work<'_>,
+        prior: Option<Box<(u64, crate::reflection::Pair)>>,
+    ) -> bool {
         // Both filters consume the same radiance. An explicit Radeon filter
         // keeps its previous path and never stacks with hybrid despeckling.
         let reflection = crate::reflection::enabled();
@@ -6112,6 +6150,8 @@ impl State {
     /// (`DispatchX` with the hardware's `USE_THREAD_DIMENSIONS`), else
     /// thread groups.
     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, threads: bool) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Compute);
         let fog = self.pending_fog();
         if crate::perf_flags::stage_barriers() {
             list.stages.shader(true);
@@ -6281,6 +6321,14 @@ impl State {
                 self.smooth_fog(list, p, prior);
             }
             self.phone_light(list, p);
+            if crate::lamp_trace::active()
+                && let Some(stage) = p.stages.first()
+                && stage.shader.hash == crate::lamp_trace::VISIBLE_BLOOM
+                && let Some(&Root::Table(table)) = self.compute.get(1)
+            {
+                let t = stage.translated();
+                crate::lamp_trace::capture(list, t.replaced, &t.used, table, [x, y, z]);
+            }
         }
         note_rt_source(p, "direct");
         crate::lighting::after_dispatch(list, p);
@@ -6436,6 +6484,11 @@ impl State {
                     && crate::lighting_probe::enabled() {
                     // The atlas is indexed through a table word even when not statically named.
                     entries.push(79);
+                }
+                if table_plan.slot == 1 && stage.shader.hash == crate::lighting_probe::guard::TEMPORAL
+                    && crate::lighting_probe::borg::requested() && crate::flash::monitor()
+                {
+                    entries.extend(crate::lighting_probe::borg::ENTRIES);
                 }
                 if table_plan.slot == 1 && crate::lighting_probe::budget::enabled() {
                     entries.extend(crate::lighting_probe::budget::entries(&stage.shader.hash));
@@ -7636,6 +7689,8 @@ impl State {
     }
 
     pub(crate) fn dispatch_mesh(&mut self, list: &HostList, x: u32, ret_b_direct: bool) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Mesh);
         if x == 0 && self.empty_draw(list) {
             return;
         }
@@ -9775,6 +9830,8 @@ impl State {
         first: u32,
         first_instance: u32,
     ) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Draw);
         if (vertices == 0 || instances == 0) && self.empty_draw(list) {
             return;
         }
@@ -9984,6 +10041,8 @@ impl State {
         base: i32,
         first_instance: u32,
     ) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Draw);
         if (indices == 0 || instances == 0) && self.empty_draw(list) {
             return;
         }
@@ -10618,6 +10677,17 @@ impl State {
             list.note_program(label);
         };
         let probe = if kind == DISPATCH {
+            // These temporal passes share a packed tile list and sun mask.
+            // Order compute UAV accesses separately from the indirect
+            // argument guard to prevent one-frame shadow flashes.
+            static SUN_ORDER: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+                std::env::var("JAXE_SUN_UAV_ORDER").as_deref() != Ok("0")
+            });
+            if *SUN_ORDER && p.stages.first().is_some_and(|s| {
+                temporal_sun_order(&s.shader.hash, max, counter.is_some())
+            }) {
+                crate::barriers::compute_uav_wait(list);
+            }
             let irradiance = if (crate::lighting_probe::trace::enabled()
                 || crate::lighting_probe::guard::enabled()) && len >= 12
                 && p.stages.first().is_some_and(|s| s.shader.hash == "f607780aa8e502d0")
@@ -11465,9 +11535,12 @@ fn describe(view: Option<&View>) -> String {
             r[11],
             u64::from(d[10]) | u64::from(d[11]) << 32
         ),
-        // The first four values, as a colour rectangle's constants are.
+        // The first four values, as a colour rectangle's constants are. Not
+        // from a buffer the GPU owns: title memory has old bytes there.
         Some(View::Constant(address, size))
-            if *size >= 16 && crate::texture::committed(*address as *const u8, 16) =>
+            if *size >= 16
+                && crate::texture::committed(*address as *const u8, 16)
+                && !crate::regions::touches_taken(*address as usize, 16) =>
         {
             // Read through the kernel, not in place.
             let mut bytes = [0u8; 16];
@@ -11479,6 +11552,24 @@ fn describe(view: Option<&View>) -> String {
         }
         Some(v) => format!("{v:?}").chars().take(60).collect(),
     }
+}
+
+#[cfg(all(test, feature = "diagnostics"))]
+#[test]
+fn a_constant_preview_leaves_out_memory_the_gpu_owns() {
+    let values: Box<[f32; 8]> = Box::new(std::array::from_fn(|i| i as f32 + 0.5));
+    let at = values.as_ptr() as u64;
+    let shown = |first: u64| {
+        let text = describe(Some(&View::Constant(at + 4 * first, 16)));
+        assert!(text.starts_with("Constant("), "{text}");
+        text.contains('[')
+    };
+    // The GPU owns the last four values.
+    assert!(crate::regions::take(at as usize + 16, 16));
+    let seen = [0, 1, 3, 4].map(shown);
+    assert!(crate::regions::untake(at as usize + 16));
+    assert_eq!(seen, [true, false, false, false]);
+    assert_eq!([0, 1, 3, 4].map(shown), [true; 4]);
 }
 
 /// The console's own primitive topologies.
@@ -11598,6 +11689,24 @@ fn indirect_counts_preserve_all_three_dimensions() {
         [1024, 17, 1]
     );
     assert_eq!(decode_group_counts([255; 12]), [u32::MAX; 3]);
+}
+
+fn temporal_sun_order(hash: &str, max: u32, counted: bool) -> bool {
+    // RTShadowTrace32TemporalHQ, half and eighth rate respectively.
+    max == 1 && !counted && matches!(hash, "ffd9788ba9fec033" | "7ec122fc9eedf367")
+}
+
+#[test]
+fn temporal_sun_order_only_selects_single_half_and_eighth_rate_dispatches() {
+    for hash in ["ffd9788ba9fec033", "7ec122fc9eedf367"] {
+        assert!(temporal_sun_order(hash, 1, false));
+        assert!(!temporal_sun_order(hash, 0, false));
+        assert!(!temporal_sun_order(hash, 2, false));
+        assert!(!temporal_sun_order(hash, 1, true));
+    }
+    assert!(!temporal_sun_order("693d1d787d4a22eb", 1, false)); // quarter rate
+    assert!(!temporal_sun_order("191ecaed66eea3b1", 1, false)); // cascades
+    assert!(!temporal_sun_order("7ec122fc9eedf366", 1, false));
 }
 
 fn window_mask(stage: &str, hash: &str) -> bool {

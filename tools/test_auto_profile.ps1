@@ -530,7 +530,7 @@ foreach ($node in $ast.EndBlock.Statements) {
             'Get-GameQuality','Get-GameDisplay','Get-GameFsrVersion','Set-FrameGenKey','Set-StreamPolicy',
             'Set-LensEffects','Set-ReflectionSettings','Resolve-AmdNrQuick','Get-ThemeHex','Remove-Star',
             'Get-UserSwitches','Load-Settings','Save-Settings','Get-RamNotice','Get-Hardware','Get-GpuGeneration',
-            'ConvertFrom-GpuProbe','Update-ProfileAdapter','Sync-FromGameNow','Initialize-ProfileHardware') -or
+            'ConvertFrom-GpuProbe','Update-ProfileAdapter','Sync-FromGameNow','Sync-FromRestart','Initialize-ProfileHardware') -or
         ($node -is [Management.Automation.Language.AssignmentStatementAst] -and
         $node.Left.Extent.Text -match '^\$(Defaults|Linked\w+|GameKeys|HighGame|LowGame|UltraGame|SeriesProfiles)$')) {
         . ([scriptblock]::Create($node.Extent.Text))
@@ -590,7 +590,17 @@ try {
     [IO.Directory]::Delete($bench.Env.JAXE_DRIVE_DIR)
     if ($bench.Env.JAXE_FAST_SIM -ne '0') { throw 'Standard benchmark received simulation hooks' }
     $s.Remove('_Bench')
+    if ((Get-Launch $hw $s -ForGame).Env.Contains('JAXE_SCRIPT_FIXES')) { throw 'Launcher masked the single-player engine default' }
+    foreach ($value in '0','audit','1,-script_time','1') {
+        $s.Extra = "JAXE_SCRIPT_FIXES=$value"
+        if ((Get-Launch $hw $s -ForGame).Env.JAXE_SCRIPT_FIXES -ne $value) { throw "Script fix override lost: $value" }
+    }
     $s.Multiplayer = 'On'
+    if ((Get-Launch $hw $s -ForGame).Env.JAXE_SCRIPT_FIXES -ne '0') { throw 'Multiplayer received script fixes' }
+    $s.Extra = ''
+    if ((Get-Launch $hw $s -ForGame).Env.JAXE_SCRIPT_FIXES -ne '0') { throw 'Multiplayer inherited the single-player default' }
+    'PASS Script fix defaults, overrides and multiplayer exclusion'
+    $s.Extra = 'JAXE_FAST_SIM=jobs'
     if ((Get-Launch $hw $s -ForGame).Env.JAXE_FAST_SIM -ne '0') { throw 'Multiplayer received simulation hooks' }
     'PASS Fast simulation migration, overrides and exclusions'
     foreach ($case in @(@('5300M',3,'1280x720',1200),@('5500 XT',4,'1280x720',1200),@('5600M',6,'1664x936',1800),@('5700 XT',8,'1920x1080',2400))) {

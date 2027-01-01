@@ -44,6 +44,7 @@ macro_rules! title_role {
 #[cfg(feature = "aftermath")]
 mod aftermath;
 mod allocators;
+mod anr;
 mod ambient;
 mod native_trials;
 pub mod antilag;
@@ -72,6 +73,9 @@ pub mod dlssfg;
 pub mod ffx;
 mod frame_lab;
 pub mod frame_trace;
+#[cfg(feature = "bench")]
+pub mod producer_trace;
+pub mod queue_trace;
 pub mod frame_work;
 mod gpu_cost;
 pub use gpu_cost::prefer_native_compute;
@@ -144,6 +148,7 @@ mod indirect;
 mod flash;
 mod lighting;
 mod local_shadow;
+mod lamp_trace;
 mod lighting_probe;
 pub use lighting_probe::set_lighting_ui;
 pub mod list;

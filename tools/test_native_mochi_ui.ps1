@@ -32,7 +32,7 @@ try {
         Initialize-LauncherLanguage $lang
         $s.Language = $lang
         if ($lang -ne 'English') {
-            foreach ($id in 'btn.updateFg','help.NoExcuseFg','msg.fgDownload','msg.fgUnavailable','msg.fgDownloadFailed','msg.fgShaders') {
+            foreach ($id in 'help.NativeAnr','msg.anrUnavailable','opt.ANR SR (Experimental)','opt.ANR RR (Experimental)','opt.ANR 6x (Native)','btn.updateFg','help.NoExcuseFg','msg.fgDownload','msg.fgUnavailable','msg.fgDownloadFailed','msg.fgShaders') {
                 Assert-Ui ($script:i18n[$lang][$id]) "Missing $id in $lang"
             }
             Assert-Ui (($script:i18n[$lang]['msg.fgDownload'] -f 'v8.7.6',17) -match 'v8.7.6.*17') "Download prompt in $lang"
@@ -73,6 +73,40 @@ try {
     Assert-Ui ($boxes.FsrVersion.IsEnabled -and $s.Upscaler -eq 'Off' -and
         $script:uiRows.Upscaler.Hint.Text -notmatch '0\.7\.1') 'Leave DittoSR'
     'DittoSR search, translations, controls and saved launch selection passed'
+    Update-GlobalSearch 'anr'
+    Assert-Ui ($script:uiRows.Upscaler.Border.Visibility -eq 'Visible') 'Find native ANR'
+    Stop-GlobalSearch $true
+    Select-Page $pGr.Index
+    foreach ($mode in 'SR','RR') {
+        $boxes.Taa.SelectedIndex = [array]::IndexOf($choices.Taa, 'Off')
+        $index = [array]::IndexOf($choices.Upscaler, "ANR $mode (Experimental)")
+        Assert-Ui ($index -ge 0) "Missing native ANR $mode"
+        $boxes.Upscaler.SelectedIndex = $index
+        Assert-Ui ($s.Taa -eq 'Default' -and !$boxes.FsrVersion.IsEnabled -and
+            $boxes.UpscaleQuality.IsEnabled -and $script:uiRows.Upscaler.Hint.Text -match '0\.2\.1') "ANR $mode controls"
+        Assert-Ui ($script:uiRows.Upscaler.AnrLink.Visibility -eq 'Visible' -and
+            $script:uiRows.Upscaler.Hint.TextWrapping -eq 'Wrap') 'SDK link beside upscaler'
+        foreach ($n in 2..6) {
+            $fg = [array]::IndexOf($choices.FrameGen, "ANR ${n}x (Native)")
+            Assert-Ui ($fg -ge 0) "Missing native ANR FG $n"
+            $boxes.FrameGen.SelectedIndex = $fg
+            Assert-Ui ($script:uiRows.FrameGen.AnrLink.Visibility -eq 'Visible' -and
+                $script:uiRows.FrameGen.Hint.TextWrapping -eq 'Wrap') 'SDK link beside native FG'
+            Read-Form
+            Save-Settings $s
+            $launch = Get-Launch $hw (Load-Settings)
+            Assert-Ui ($launch.Env.JAXE_ANR -eq $mode -and $launch.Env.JAXE_UPSCALER -eq 'fsr' -and
+                $launch.Game.fsr_version -eq '3.1' -and $launch.Game.frame_gen -eq 'default' -and
+                $launch.Env.JAXE_FRAME_GENERATOR -eq 'anr' -and $launch.Env.JAXE_FRAME_GENERATION -eq "${n}x" -and
+                !$launch.Opti -and !$launch.AmdNr) "Saved ANR $mode with FG $n"
+        }
+    }
+    $boxes.FrameGen.SelectedIndex = 0
+    $boxes.Upscaler.SelectedIndex = [array]::IndexOf($choices.Upscaler, 'Off')
+    Assert-Ui ($boxes.FsrVersion.IsEnabled -and !(Get-Launch $hw $s).Env.JAXE_ANR) 'Leave native ANR'
+    Assert-Ui ($script:uiRows.Upscaler.AnrLink.Visibility -eq 'Collapsed' -and
+        $script:uiRows.FrameGen.AnrLink.Visibility -eq 'Collapsed') 'Hide SDK links after leaving ANR'
+    'Native ANR controls, translations, SR and RR with all five saved frame counts passed'
     foreach ($lang in $LangShow.Keys) {
         foreach ($k in 'help.NoExcuseMode','lbl.NoExcuseMode','btn.getNoExcuse','help.Fp8Exact','msg.noExcuseUnavailable') {
             Assert-Ui ($script:i18n[$lang][$k] -or $lang -eq 'English') "Missing $k in $lang"

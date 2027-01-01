@@ -1214,6 +1214,8 @@ fn abandoned_texture_read_preserves_cancellation_and_results() {
 /// `by_drain`: a drain reads what the texture thread has not reached; the
 /// texture thread leaves an upload over the upload bound to the drain.
 fn read_late(late: &Late, by_drain: bool) {
+    #[cfg(feature = "bench")]
+    let _read = crate::producer_trace::activity(if by_drain { "drain_read" } else { "async_read" }, None);
     {
         let mut state = late.state();
         if by_drain && matches!(*state, Bytes::Reading(_)) {
@@ -6923,6 +6925,30 @@ mod tests {
             .tile(&mut written, 0, 0, &upload, 512, 32 * 512)
             .unwrap();
         assert!(written == source);
+    }
+
+    #[test]
+    fn a_partly_loaded_volume_has_the_slices_of_its_levels() {
+        // Eight levels of a 128 x 128 BC5 texture, loaded from level 2 on.
+        let of = |dimension, depth: u32| {
+            let mut key = [0; 14];
+            (key[0], key[4], key[6]) = (dimension, 128, 128);
+            (key[7], key[8], key[9]) = (depth | (8 << 16), DXGI_FORMAT_BC5_UNORM.0 as u32, 1);
+            key[11] = 0x105; // SW_4KB_S
+            let shape = make_shape(&key, 2, true).unwrap();
+            assert_eq!(shape.levels(), (2, 2));
+            let host = crate::resource::placed_host_desc(&shape.desc).unwrap();
+            (shape, u32::from(host.DepthOrArraySize))
+        };
+        for depth in [128, 19, 3, 1] {
+            let (shape, host) = of(D3D12_RESOURCE_DIMENSION_TEXTURE3D.0 as u32, depth);
+            for level in 0..6 {
+                let title = shape.layout.subresource_depth(2 + level);
+                assert_eq!((host >> level).max(1), title, "depth {depth}, level {}", 2 + level);
+            }
+        }
+        // An array keeps its layers.
+        assert_eq!(of(D3D12_RESOURCE_DIMENSION_TEXTURE2D.0 as u32, 19).1, 19);
     }
 }
 
