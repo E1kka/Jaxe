@@ -6150,6 +6150,8 @@ impl State {
     /// (`DispatchX` with the hardware's `USE_THREAD_DIMENSIONS`), else
     /// thread groups.
     pub(crate) fn dispatch(&mut self, list: &HostList, x: u32, y: u32, z: u32, threads: bool) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Compute);
         let fog = self.pending_fog();
         if crate::perf_flags::stage_barriers() {
             list.stages.shader(true);
@@ -7687,6 +7689,8 @@ impl State {
     }
 
     pub(crate) fn dispatch_mesh(&mut self, list: &HostList, x: u32, ret_b_direct: bool) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Mesh);
         if x == 0 && self.empty_draw(list) {
             return;
         }
@@ -9826,6 +9830,8 @@ impl State {
         first: u32,
         first_instance: u32,
     ) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Draw);
         if (vertices == 0 || instances == 0) && self.empty_draw(list) {
             return;
         }
@@ -10035,6 +10041,8 @@ impl State {
         base: i32,
         first_instance: u32,
     ) {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Draw);
         if (indices == 0 || instances == 0) && self.empty_draw(list) {
             return;
         }

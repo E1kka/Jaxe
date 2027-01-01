@@ -28,6 +28,17 @@ Search for `hitch attribution` to see the dominant signal, the busiest submissio
 
 The order of `stages_us` is defined by [submitzones.rs](../crates/jaxe-gpu/src/submitzones.rs). Each reader keeps an independent baseline. These figures represent time charged to a stage during the interval and can span a frame boundary. Setting `JAXE_FRAME_TRACE=1` writes every frame and can produce large logs. The default automatic mode retains context around detected events.
 
+## Capture the queue around a hitch
+
+Set `JAXE_QUEUE_TRACE=1` in Advanced switches, leave frame tracing on automatic and restart. This is off by default and works in a normal release. Press **Ctrl+F1** just after a hitch for a manual capture. Remove the switch and restart after recording. `JAXE_FRAME_TRACE=0` or disabling info logging also disables these captures.
+
+Search the normal log for `queue history` and the matching `queue event` rows. The recorder keeps up to 256 recent events and captures them on a presentation interval over 50 ms, including during loading. Automatic captures are at least five seconds apart. A manual mark bypasses the cooldown. Capture stops after 32 snapshots per process. These limits apply only to queue history. No extra trace file is created.
+
+- `before_us` is how long before the meter timestamp the event ended. Add `duration_us` to locate the start. Use timestamps to order events from different threads. Points have zero duration. Spans under 500 µs are omitted.
+- Compare `present_enter`, `host_enter` and the previous `present_exit`. On threads that have submitted work or presented, `title_wait` covers single-object waits and `sleep` covers calls to Sleep. Other sites include submission stages, storage, residency and DXGI. Work can overlap.
+- Match `seq` on `enqueue`, `await_enqueue`, `receive`, `worker_run`, `drain_done` and the corresponding drain. The first wait ends at enqueue. The second covers the remaining receive time, including preparation. A completion marker precedes notification. Graphics and compute registration and wait events use their own fence values for `seq`.
+- `tid` identifies the reporting thread. `evicted` counts older events displaced by new ones. `dropped` counts attempts that could not acquire the history lock. The frame writer can also skip rows when full. A gap alone cannot identify the cause of a hitch. Keep this option off for benchmark scoring.
+
 ## Debugging and recovery
 
 - Watchdog reports include the last recorded graphics operation, thread ID and counts of pipeline workers waiting, translating and creating pipelines. Several recording threads can update the last operation.

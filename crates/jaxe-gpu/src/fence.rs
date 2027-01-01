@@ -185,6 +185,8 @@ impl Fence {
     /// with a null event handle). Register under the same lock as [`set`]
     /// before settling, which can both reach the target and rewind the fence.
     fn wait_null_event_with(&self, value: u64, settle: impl FnOnce()) -> HRESULT {
+        #[cfg(feature = "bench")]
+        let _producer = crate::producer_trace::time(crate::producer_trace::Kind::Fence);
         // Keep the already-complete path lock-free. Check again under the
         // registration lock in case a signal raced the first read.
         if self.value.load(Ordering::Acquire) >= value {
