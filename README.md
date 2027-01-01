@@ -1,6 +1,6 @@
 <picture>
   <source media="(max-width: 600px)" srcset="docs/jaxe-narrow.svg">
-  <img src="docs/jaxe.svg" width="100%" alt="Jaxe — Xbox Series compatibility layer. The exit for Affordable Housing is closed.">
+  <img src="docs/jaxe-coast.svg" width="100%" alt="Jaxe — Xbox Series compatibility layer. The exit for Affordable Housing is closed.">
 </picture>
 
 <p align="center">
