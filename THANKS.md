@@ -28,6 +28,7 @@ To everyone who shared a fix, published their research or dug through a crash wi
 
 | Thanks to | What Jaxe learned or adapted |
 | --- | --- |
+| Qempie and the Hustler AMD team | Their [investigation of pulsing lights after bloom downsampling](https://git.gtahub.st/Macko/hustler-amd/commit/2c18bfe3cc717221fe07706c5f5397eb678e92ac) helped identify the visible bloom pass for Jaxe’s lamp recorder. |
 | Zalthor and zeex64 of ReVIctory | [Compiler passes and replacement shaders](https://github.com/JaxeMaster/Jaxe/pull/791) for hair, vertices, lighting probes and exposure. Zalthor also contributed [rendering without ray tracing](https://github.com/JaxeMaster/Jaxe/pull/795). |
 | joeytho, sousanamain’s LARP, LARP More Better, Thanos, sov87 and wearefreess’s Sauce | [Full-resolution reflections](crates/jaxe-hle/src/reflections.rs) on car paint, glass and water. |
 | soranerai, sanleesam, MarkPorohnja and the VODKA-RDNA team | [Glass sampling, reflection passes and tests](https://github.com/JaxeMaster/Jaxe/pull/355). |

@@ -6319,6 +6319,14 @@ impl State {
                 self.smooth_fog(list, p, prior);
             }
             self.phone_light(list, p);
+            if crate::lamp_trace::active()
+                && let Some(stage) = p.stages.first()
+                && stage.shader.hash == crate::lamp_trace::VISIBLE_BLOOM
+                && let Some(&Root::Table(table)) = self.compute.get(1)
+            {
+                let t = stage.translated();
+                crate::lamp_trace::capture(list, t.replaced, &t.used, table, [x, y, z]);
+            }
         }
         note_rt_source(p, "direct");
         crate::lighting::after_dispatch(list, p);
