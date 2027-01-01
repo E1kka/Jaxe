@@ -34,6 +34,7 @@ The order of `stages_us` is defined by [submitzones.rs](../crates/jaxe-gpu/src/s
 - Controller reports flag long poll gaps or slow phases and show the peaks for device sampling, input processing, publication lock, publishing and callback work. These peaks help identify a suspect phase. Measuring end-to-end latency requires a separate input and display test.
 - Set `JAXE_IMPORT_LEDGER=1` for unresolved API names, import slots, execution counts and a first-call stack. The trap/return policy is unchanged. Stack resolution depends on available unwind data and symbols.
 - Set `JAXE_FLICKER_DIR` to a private folder for a rolling PNG sequence. Readback is taken before the launcher overlay. The worker keeps up to 12 images or 192 MiB, drops work when busy and writes around a detected flash. Longer detector lags and slow disks can cost context. Allow disk space and keep this off during timed comparisons.
+- To investigate a growing green patch (Borg) on Radeon, use the [Borg trace](#borg-trace).
 - For a suspected green or magenta flash on Radeon, use `JAXE_LIGHTING_MONITOR=1` and `JAXE_LIGHTING_COLOR=1`. The log reports sudden increases in tinted samples on the existing picture strips. Check the images since loading screens and vegetation can also trigger a report. With `JAXE_FLICKER_DIR` set, a color trigger also requests the rolling sequence.
 - To compare both sides of FSR, add `JAXE_LIGHTING_PROBES=1` and `JAXE_PROBE_CHAIN=1`. `JAXE_PROBE_WRITERS=1` uses GPU address ranges when known and labels fallback matches by title address. `JAXE_ALIAS_BUFFER_GUARD=audit` reports host buffer overlaps larger than the shared guest page count without changing placement. Tracing adds GPU work and can change timing. Leave these options unset when measuring performance.
 - Set `JAXE_AUDIO_CAPTURE` to a new WAV path in an existing private directory for Windows process-tree loopback. The format is 48 kHz stereo PCM16. A periodically refreshed header limits the tail lost on forced exit. The recorder refuses an existing file.
@@ -136,3 +137,15 @@ ReVIctory 33f1823 parks a thread waiting for ownership of an individual block. I
 - Run `jaxe replay-frame <file> --pixel 12,8` to execute the recorded commands on D3D12 and see the raw bytes at that pixel after each command. Omit the pixel for digest comparison only. A mismatch stops the report at the first differing command. This replays final composition from captured textures. Earlier scene draws still require a RenderDoc capture.
 
 Unset the switches to stop recording and rotating. Existing files are never replaced.
+
+## Borg trace
+
+1. On Radeon, enter `JAXE_BORG_TRACE=1` in Advanced switches and restart. Leave the automatic lighting monitor on. The trace works independently of the other probes and filters. It is off by default and adds GPU copies and CPU work.
+2. Play normally. If the green patch appears, keep it in view for a few seconds. Note the time or make a short clip. Use **Tools → Save Logs** before the next launch and share the smaller ZIP with the clip. This diagnostic writes numbers to the play log. It saves no pictures.
+3. Remove the switch or set it to `0` and restart to stop tracing. Values other than `1` leave it off. `JAXE_LIGHTING_MONITOR=0` disables the underlying monitor.
+
+Look for `Borg trace coverage` to check that pictures and strips were read. `Borg trace green candidate` marks a rise in bright green samples in one cell of an 8 × 4 grid, numbered left to right from 0. Real lights and menus can also trigger it. The detector waits at least 40 frames between alerts and 120 for the same cell.
+
+After 25 more presents, look for the matching `middle` frame and `area`. Each stage reports a 15-frame window starting at `max(0, middle - 7)`. In the `sampled` and `green` bit masks, bit 0 represents the oldest frame. Missing stages or unset sample bits mean no coverage. `invalid` counts non-finite samples in the area. The first sampled hit includes its frame, first pixel, brightest green pixel and RGB at that peak, texture dimensions, row phase and DXGI format.
+
+Compare current and previous diffuse, reflection and translucent lighting, the bound outputs after temporal lighting, both sides of FSR when active, and the presented picture. Four rows per lighting surface rotate over 32 positions. Widths above 4096 use a centered strip. Presentation reuses existing fixed rows. History uses its own texture coordinates, without motion correction. A bound output can still contain unwritten pixels. Sampling can miss an onset, and a hit alone cannot prove which stage caused it.

@@ -6483,6 +6483,11 @@ impl State {
                     // The atlas is indexed through a table word even when not statically named.
                     entries.push(79);
                 }
+                if table_plan.slot == 1 && stage.shader.hash == crate::lighting_probe::guard::TEMPORAL
+                    && crate::lighting_probe::borg::requested() && crate::flash::monitor()
+                {
+                    entries.extend(crate::lighting_probe::borg::ENTRIES);
+                }
                 if table_plan.slot == 1 && crate::lighting_probe::budget::enabled() {
                     entries.extend(crate::lighting_probe::budget::entries(&stage.shader.hash));
                 }
