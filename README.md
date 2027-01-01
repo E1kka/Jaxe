@@ -1,22 +1,42 @@
-# ![Jaxe — Xbox Series compatibility layer](docs/jaxe.svg)
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/jaxe-narrow.svg">
+  <img src="docs/jaxe.svg" width="100%" alt="Jaxe — Xbox Series compatibility layer. The exit for Affordable Housing is closed.">
+</picture>
 
 <p align="center">
-  <strong><a href="https://github.com/JaxeMaster/Jaxe/releases/latest">↓ Download for Windows x64</a></strong> ·
-  <a href="https://github.com/JaxeMaster/Jaxe/tree/linux/linux#readme">Linux / Vulkan</a> ·
-  <a href="https://github.com/JaxeMaster/Jaxe/releases">Release notes</a> ·
+  <strong><a href="https://github.com/JaxeMaster/Jaxe/releases/latest">↓ Download for Windows x64</a></strong> &nbsp;·&nbsp;
+  <a href="https://github.com/JaxeMaster/Jaxe/tree/linux/linux#readme">Linux / Vulkan</a> &nbsp;·&nbsp;
+  <a href="https://github.com/JaxeMaster/Jaxe/releases">Release notes</a> &nbsp;·&nbsp;
   <a href="https://github.com/JaxeMaster/Jaxe/issues">Issues</a>
 </p>
+
+## Quick start
+
+1. Extract `jaxe-v*.zip` into a new folder. Run `jaxe Launcher.cmd`.
+2. Choose your game folder. Look for `MicrosoftGame.Config` and the game’s `.exe`.
+3. Use the **Detected** profile and press **Play**.
+
+---
+
+<p align="center">
+  <a href="#controls">Controls</a> &nbsp;·&nbsp;
+  <a href="#launcher-settings">Graphics</a> &nbsp;·&nbsp;
+  <a href="#saves-and-backups">Saves</a> &nbsp;·&nbsp;
+  <a href="#troubleshooting">Troubleshooting</a> &nbsp;·&nbsp;
+  <a href="#building-from-source">Build from source</a> &nbsp;·&nbsp;
+  <a href="#credits-and-licensing">Credits &amp; license</a>
+</p>
+
+<details>
+<summary><strong>Full guide</strong></summary>
 
 **Jaxe runs compatible Xbox Series games on PC.** The Windows launcher detects your hardware and suggests a starting profile, with tuning for Radeon RX 6000, 7000 and 9000 cards. You supply the game.
 
 This guide follows `main`. Some options may appear here before they ship. See the [release notes](https://github.com/JaxeMaster/Jaxe/releases) for your version of Jaxe.
 
-## Quick start
+Under **Assets**, choose the [Windows package](https://github.com/JaxeMaster/Jaxe/releases/latest) named `jaxe-v*.zip`. It includes the launcher and the optional RADV driver. Skip `radv-sources.zip` and the **Source code** archives. Extract the entire ZIP into a writable folder and keep `bin\` beside `jaxe.ps1`.
 
-1. Open the [latest Windows release](https://github.com/JaxeMaster/Jaxe/releases/latest). Under **Assets**, download `jaxe-v*.zip`. It includes the launcher and the optional RADV driver. You can skip `radv-sources.zip` and the **Source code** archives.
-2. Extract the entire ZIP into a new, writable folder. Keep `bin\` beside `jaxe.ps1` and run **`jaxe Launcher.cmd`**.
-3. Use **Choose game folder** to select the folder with `MicrosoftGame.Config` and the game’s `.exe`.
-4. Start with the profile marked **Your card**. Check **Launch with** at the bottom, then press **Play**.
+Use **Choose game folder** to select your game. If Jaxe can’t identify your GPU, choose a profile manually. Check **Launch with** at the bottom before you press **Play**.
 
 Allow extra time on first launch and after driver updates. [Compiling shaders in advance](#shaders) is optional.
 
@@ -779,3 +799,5 @@ Neither project is responsible for the other or for what players run with either
 Neither project is affiliated with or endorsed by AMD, NVIDIA or Intel. AMD, Radeon, FSR and other names are trademarks of their respective owners and identify the hardware and features discussed here.
 
 [Back to quick start](#quick-start)
+
+</details>
