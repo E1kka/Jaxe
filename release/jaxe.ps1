@@ -1952,12 +1952,16 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
         $s.FrameGen -eq 'Off' -and !$env:JAXE_UPSCALER -and !$extra.Contains('JAXE_UPSCALER') -and
         [IO.File]::Exists("$Bin\dlss\nvngx_dlss.dll")) { $up = 'DLSS' }
     $lite = $up -eq 'FSR 4.1.2 Lite (Experimental)'
+    $anrMode = switch ($up) {
+        'ANR SR (Experimental)' { 'sr' }
+        'ANR RR (Experimental)' { 'rr' }
+    }
     $ditto = $up -eq 'DittoSR (Experimental)'
     $noExcuse = $up -eq 'NoExcuse-SR'
     $nativeExact = $up -in 'FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)'
     # Keep the saved version for when the player switches back.
     $fsrVersion = if ($lite -or $noExcuse -or $nativeExact) { '4.1 (FSR 4)' } else { $s.FsrVersion }
-    if ($lite -or $ditto -or $noExcuse -or $nativeExact) { $up = 'FSR' }
+    if ($anrMode -or $lite -or $ditto -or $noExcuse -or $nativeExact) { $up = 'FSR' }
     # 30 game, 60 shown: the game runs at its own 30 (its clock steps in 1/30 s, so above 30 everything runs fast),
     # FSR frame generation shows 60. Needs an upscaler of ours; frame generation set here unless one was picked.
     $fg30 = $rate -eq '30 game, 60 shown'
@@ -1965,6 +1969,15 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     $game['frame_rate'] = if ($rate -eq 'Uncapped') { '0' } elseif ($fg30) { '30' } else { "$rate" }
     # XeSS frame generation for it (testers: FSR's generated frames came out uneven, looking like 30; XeSS's do not).
     $fgPick = if ($fg30 -and $s.FrameGen -eq 'Off') { 'XeSS 2x' } else { $s.FrameGen }
+    $anrOffline = !$oldEngine -and $s.Multiplayer -ne 'On' -and !$s.Contains('_Bench') -and
+        $extra.JAXE_DRIVE_BENCH -ne '1' -and !$extra.JAXE_FSR_PATH -and !$extra.Contains('JAXE_UPSCALER')
+    $anrCount = if ($fgPick -match '^ANR ([2-6])x \(Native\)$') { [int]$Matches[1] }
+    if ($anrCount -and (!$anrOffline -or $extra.Contains('JAXE_FRAME_GENERATION') -or
+        $extra.Contains('JAXE_FRAME_GENERATOR') -or $extra.Contains('JAXE_XESS_FG') -or
+        $extra.Contains('JAXE_FSR_FG_SWAPCHAIN'))) {
+        $fgPick = 'Off'
+        $anrCount = $null
+    }
     $noExcuseFg = $fgPick -eq 'NoExcuse-FG (OptiScaler)'
     if ($noExcuseFg -and (!$hw.IsAMD -or $hw.Gen -notin 'RDNA2','RDNA3','RDNA4' -or
         $oldEngine -or $s.Multiplayer -eq 'On' -or $s.Contains('_Bench') -or $extra.JAXE_DRIVE_BENCH -eq '1' -or
@@ -2040,6 +2053,12 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
         $e.JAXE_XESS_FG = $Matches[1]; $e.JAXE_XESS_FG_UNCAPPED = 1
         $amdnr = [pscustomobject]@{ FromFg = $true; FgMode = "XeFG $($Matches[1])x"; Count = [int]$Matches[1]; Upscaler = $e.JAXE_UPSCALER; Fsr31 = ($fsrVersion -like '3.1*' -and $hw.Gen -eq 'RDNA4') }
     }
+    elseif ($anrCount) {
+        $e.JAXE_FRAME_GENERATOR = 'anr'
+        $e.JAXE_FRAME_GENERATION = "${anrCount}x"
+        $game['frame_generator'] = 'anr'
+        $game['frame_generation'] = $e.JAXE_FRAME_GENERATION
+    }
     elseif ($fgPick -match '^ANR (\d)x \(OptiScaler\)$') {
         # Apex ANR FG (V.B20): jaxe drives NGX DLSS-G (dlssfg.rs) at 2x/3x/4x; OptiScaler intercepts _nvngx.dll and
         # routes FrameGeneration to custom\Apex Neural Rendering FG\dlssg\nvngx_dlssg.dll on any GPU.
@@ -2053,7 +2072,7 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     elseif ($fgPick -match '^XeSS (\d)x$') { $e.JAXE_XESS_FG = $Matches[1] }
     # AMD-NR Suite (Neural Rendering page): 6x XeFG MFG, Mochi / lmxxf /
     # Daniel NeuralHub, FSR 4 Fast, RTGI, GI and AMD Look. Disabled automatically during benchmarks.
-    if (!$noExcuseFg -and $opti.Mode -ne 'anr' -and -not $s.Contains('_Bench') -and ($s.AmdNrEnabled -eq 'On' -or $amdnr)) {
+    if (!$anrMode -and !$anrCount -and !$noExcuseFg -and $opti.Mode -ne 'anr' -and -not $s.Contains('_Bench') -and ($s.AmdNrEnabled -eq 'On' -or $amdnr)) {
         $nrFg = if ($amdnr -and $amdnr.FgMode) { $amdnr.FgMode } else { [string]$s.AmdNrFgMode }
         # The suite replaces standalone OptiScaler. Pass its XeFG request to the suite before clearing $opti.
         if ($opti -and $opti.Mode -eq 'xefg') { $nrFg = "XeFG $($opti.Count)x" }
@@ -2595,7 +2614,7 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
     # One internal setting covers placement, percent and the number of frames to rebuild.
     # An explicit Game/Off upscaler, legacy engine or benchmark never needs a download.
     $e.Remove('JAXE_NATIVE_NR')
-    if ($s.AmdNrQuickNr -eq 'Native Mochi' -and !$s.Contains('_Bench')) {
+    if (!$anrMode -and !$anrCount -and $s.AmdNrQuickNr -eq 'Native Mochi' -and !$s.Contains('_Bench')) {
         if (!$hw.IsAMD -or $hw.Gen -notin 'RDNA3','RDNA4' -or $oldEngine) {
             $sum += ', Native Mochi unavailable (needs RX 7000/9000 and newest engine)'
         } elseif ($e.JAXE_UPSCALER -notin 'fsr','xess') {
@@ -2627,6 +2646,14 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
             $mode = switch ($s.NoExcuseMode) { 'Balanced' { 1 } 'Performance' { 2 } default { 0 } }
             $opti = [pscustomobject]@{ Mode = 'noexcuse'; Upscaler = 'fsr'; SrMode = $mode }
             $sum += ", NoExcuse-SR requested ($($s.NoExcuseMode))"
+        }
+    } elseif ($anrMode) {
+        if (!$anrOffline -or $opti -or $amdnr -or $e.JAXE_UPSCALER -ne 'fsr') {
+            $sum += ', ANR skipped (launch mode or other backend)'
+        } else {
+            $game['fsr_version'] = '3.1'
+            $e.JAXE_ANR = $anrMode
+            $sum += ", ANR $($anrMode.ToUpper()) requested"
         }
     } elseif ($ditto) {
         # Only the upscaler needs the 3.1 interface. Leave the native frame generator independent.
@@ -2714,10 +2741,15 @@ function Get-Launch($hw, $s, [switch]$ForGame, $Menus) {
         if (!$e.JAXE_MNK_BINDINGS -and [IO.File]::Exists("$Bin\bindings.ini")) { $e.JAXE_MNK_BINDINGS = "$Bin\bindings.ini" }
     }
     $l = [pscustomobject]@{ Env = $e; Cmd = $cmd; Game = $game; Summary = $sum; GpuProfile = $gpuProfile; Nvidia4GB = $nv4; AutoDlss = ($up -eq 'DLSS'); Opti = $opti; AmdNr = $amdnr; Release = $release
+        AnrFallbackSharpening = $game['upscaler_sharpening']
         DriverAdapter = @{ Gpu=$rxAdapter.Gpu; IsAMD=$rxAdapter.IsAMD; DriverVersion=$rxAdapter.DriverVersion }
         FirstDred = $firstDred; CaptureOnce = $captureOnce; CpuPolicy = $cpuPolicy
         FlickerEngine = $flickerEngine; NvidiaMeshAvailable = $nvidiaMeshAvailable
         LightingAvailable = $lightingAvailable; LightingDefault = $lightingDefault; LightingConflicts = $lightingConflicts }
+    # Keep Profile selected so switching upscalers restores the normal preset.
+    if ($anrMode -and $e.JAXE_ANR -and $s.D_upscaler_sharpening -eq 'Profile') {
+        $game['upscaler_sharpening'] = '0.2'
+    }
     Set-FrameGenKey $l
     $l
 }
@@ -2860,7 +2892,7 @@ function Sync-FromGameNow {
             $picks = [ordered]@{}
             if ($f10 -eq 'off') { $picks['Upscaler'] = 'Game' }
             elseif ($f10 -eq 'default') {
-                if ($s.Upscaler -in 'FSR 4.1.2 Lite (Experimental)','DittoSR (Experimental)','NoExcuse-SR','FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)') { $picks['Upscaler'] = 'FSR' }
+                if ($s.Upscaler -in 'FSR 4.1.2 Lite (Experimental)','DittoSR (Experimental)','ANR SR (Experimental)','ANR RR (Experimental)','NoExcuse-SR','FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)') { $picks['Upscaler'] = 'FSR' }
                 $picks['FsrVersion'] = 'Auto'
             }
             elseif ($LinkedFsr.Values -contains $f10) { $picks['Upscaler'] = 'FSR'; $picks['FsrVersion'] = @($LinkedFsr.Keys | Where-Object { $LinkedFsr[$_] -eq $f10 })[0] }
@@ -5680,7 +5712,7 @@ function Write-PlayHistory([string]$Log, [string]$State, $Launch, $ExitCode, $Re
                 FrameRate = $(if ($Launch.Game.frame_rate -match '^[0-9]{1,4}$') { $Launch.Game.frame_rate })
                 Upscaler = $(if ($e.JAXE_UPSCALER -in 'fsr','xess','off','dlss') { $e.JAXE_UPSCALER })
                 FrameGen = $(if ($e.JAXE_XESS_FG -match '^[2-9]$') { "xess-$($e.JAXE_XESS_FG)x" }
-                    elseif ($e.JAXE_FRAME_GENERATOR -in 'fsr','dlss' -and $e.JAXE_FRAME_GENERATION -match '^[2-9]x$') {
+                    elseif ($e.JAXE_FRAME_GENERATOR -in 'fsr','dlss','anr' -and $e.JAXE_FRAME_GENERATION -match '^[2-9]x$') {
                         "$($e.JAXE_FRAME_GENERATOR)-$($e.JAXE_FRAME_GENERATION)"
                     } else { 'off' })
                 LastFps = ''; Ge100ms = ''; Ge500ms = ''
@@ -6223,6 +6255,28 @@ function Start-Game($s, $hw, [string]$TuneInput, [switch]$Review, [switch]$Repla
         if ($setup -ne 'Ready') {
             $l.Env.Remove('JAXE_NATIVE_NR')
             $l.Summary += ', Native Mochi skipped'
+        }
+    }
+    if ($l.Env.JAXE_ANR -or $l.Env.JAXE_FRAME_GENERATOR -eq 'anr') {
+        # The renderer verifies every file before loading anything. Catch common
+        # setup errors here so players can see what changed before Play.
+        $sdk = "$Bin\anr"
+        $ready = !$plan.Retry -and !$Replay -and !$TuneInput -and !$l.Opti -and !$l.AmdNr -and
+            !(Test-Path -LiteralPath "$Bin\OptiScaler.ini") -and
+            (Test-Path -LiteralPath "$sdk\programs" -PathType Container) -and
+            (Test-Path -LiteralPath "$sdk\path_table.json" -PathType Leaf) -and
+            (Get-Sha256 "$sdk\anr.dll") -eq '0e0ced1f3478ab19bc9285a57acace6ef1be29283011ecec486aac61e0a1b6f8'
+        if (!$ready) {
+            if ($l.Env.JAXE_ANR) { $l.Game['upscaler_sharpening'] = $l.AnrFallbackSharpening }
+            $l.Env.Remove('JAXE_ANR')
+            if ($l.Env.JAXE_FRAME_GENERATOR -eq 'anr') {
+                $l.Env.Remove('JAXE_FRAME_GENERATOR')
+                $l.Env.Remove('JAXE_FRAME_GENERATION')
+                $l.Game['frame_generation'] = 'off'
+                $l.Game['frame_generator'] = 'default'
+            }
+            $l.Summary += ', native ANR unavailable'
+            if (!$NoGui) { Show-Toast (TL 'msg.anrUnavailable' 'Native ANR skipped. Check SDK 0.2.1 in bin\anr and disable proxies.') 'E946' }
         }
     }
     Set-FrameGenKey $l
@@ -8827,13 +8881,14 @@ $help = @{
     NoExcuseMode   = 'RX 6000/7000 only. Choose the OptiScaler plugin in the official installer. Home opens its controls.'
     NoExcuseFg     = 'Experimental. Offline RX 6000/7000/9000. Use Home for Auto or 2x-6x. RX 6000/7000 need shader packs.'
     Fp8Exact       = 'RX 9000 only. Requires a verified FP8 Exact pack. Missing files use standard FSR 4.'
+    NativeAnr      = 'Offline only. Copy the contents of the Windows SDK 0.2.1 bin folder to bin\anr. SR upscales. RR also reconstructs reflections when guides are available.'
     DittoSR        = 'DittoSR needs the separate 0.7.1 DLL and offline play.'
     UpscaleQuality = "Internal render resolution scale before FSR or XeSS upscaling:`n- Native (1.0x): Full output resolution (anti-aliasing only $([char]0x2014) sharpest image, highest GPU cost)`n- Ultra Quality (0.77x / 1.3x scale): Near-native clarity with a modest FPS boost`n- Quality (0.67x / 1.5x scale): 2/3 per axis (1440p -> 960p, 4K -> 1440p) $([char]0x2014) best balance`n- Balanced (0.58x / 1.72x scale): Good middle ground for demanding scenes`n- Performance (0.50x / 2.0x scale): Half resolution per axis (1080p -> 540p, 4K -> 1080p)`n- Ultra Performance (0.33x / 3.0x scale): One-third per axis $([char]0x2014) maximum FPS, softest image`nWith FSR or XeSS, Profile chooses the scale based on your GPU and display."
     NativeFsrExact = 'RX 6000/7000 only. Requires a separate INT8 Exact pack. Missing or changed files use stock FSR 4. Restart after switching.'
     FsrVersion     = "Auto requests FSR 4.1 for upscaling. The available version depends on the driver. FSR 2x frame generation uses 3.1 outside the RX 9000 series. Choosing 3.1 also requests that version on RX 9000."
     Taa            = "The game's built-in temporal anti-aliasing (TAA).`nDefault: the game's own setting (recommended with FSR or XeSS).`nNative TAA (no upscaler): renders at full output resolution using the game's TAA with FSR and XeSS off (unless frame generation is on).`nOn (TAA 1) / On (TAA 2): forces TAA mode 1 or 2 while keeping your chosen upscaler.`nOff: turns TAA off at native resolution (turns FSR/XeSS off while frame generation is off, since FSR/XeSS needs jittered frames)."
     FrameRate      = "Classic caps the game at 60 FPS. Updated caps it at 40 FPS below 12 logical processors and 60 FPS otherwise. The 30/60 mode uses frame generation to show extra frames."
-    FrameGen       = "Extra generated frames between the game's own: smoother motion, not faster game speed or input. Use only from about 40 real fps up; below that it smears.`nFSR 2x / XeSS 2x: any card. XeSS 3x / 4x: Intel Arc only (other cards get 2x). XeSS 3x / 4x (OptiScaler): any card via OptiFG -> XeFG with XeLL low latency (Home opens menu). XeSS 5x / 6x (AMD-NR): up to 6x Multi-Frame Generation via AMD-NR (3zwr1/AMD-NR---OptiScaler; downloaded on demand). ANR 2x / 3x / 4x (OptiScaler): Apex Neural Rendering FG, downloaded on demand, any card. Selecting ANR uses standalone OptiScaler and skips AMD-NR Suite for that launch.`nTurns FSR on if the upscaler is Game. Turns Anti-Lag 2 off."
+    FrameGen       = "Extra generated frames between the game's own: smoother motion, not faster game speed or input. Use only from about 40 real fps up; below that it smears.`nFSR 2x / XeSS 2x: any card. XeSS 3x / 4x: Intel Arc only (other cards get 2x). XeSS 3x / 4x (OptiScaler): any card via OptiFG -> XeFG with XeLL low latency (Home opens menu). XeSS 5x / 6x (AMD-NR): up to 6x Multi-Frame Generation via AMD-NR (3zwr1/AMD-NR---OptiScaler; downloaded on demand). ANR 2x / 3x / 4x (OptiScaler): Apex Neural Rendering FG, downloaded on demand, any card. Selecting ANR (OptiScaler) uses standalone OptiScaler and skips AMD-NR Suite for that launch.`nTurns FSR on if the upscaler is Game. Turns Anti-Lag 2 off."
     AntiLag        = "AMD Radeon Anti-Lag 2: less delay between your input and the picture.`nAMD cards with a 2024 or newer driver only (RX 6000 and up). Works with Frame generation Off or FSR 2x (for a steady 60 shown: frame rate '30 game, 60 shown' with Frame generation FSR 2x); not with XeSS, ANR or OptiScaler frame generation."
     Engine         = "Which jaxe engine runs the game.`nAuto: the newest engine on every card; on RX 6000 it uses the RX 6000 shader set (downloaded once). If your RX 6000 card crashes on it, pick RX 6000 build (the engine of 2026.12.12.2). Newest: the latest engine on any card. RX 6000 build: the older engine on any card. The RX 6000 build has its own shader cache, so the first start after a change prepares shaders again. The ultrawide output needs Newest, and the Benchmark button always runs Newest."
     MeshGuard      = "On RX 7900 XT and XTX, Profile checks and orders three reported shader pairs and groups full-thickness cable draws in eights. Auto checks all pairs on RX 6700M, 6700 XT, 7900 XT and XTX. On checks all pairs on any GPU. Full checks can reduce FPS substantially. Choose Off to disable."
@@ -8896,7 +8951,7 @@ $help = @{
     D_rt_dynamic_shadows = "Ray-traced shadows of moving objects (Series X or PS5 Pro). Off is faster."
     D_motion_blur = "The game's motion blur. Off by default on every PC (Profile = off); on brings it back."
     Vignette = "The darkened screen edges. Off by default on every PC; On brings the game's own back."
-    D_upscaler_sharpening = "Applies to FSR and DLSS. XeSS and the game's own upscaler ignore this setting. Adjust in 10% steps from 0% (off) to 100%."
+    D_upscaler_sharpening = "Applies to FSR, DLSS and native ANR SR/RR. Profile uses 20% for ANR SR/RR. Adjust in 10% steps from 0% (off) to 100%. XeSS and the game's own upscaler ignore this setting."
     RayTracing     = "The game's ray-traced lighting, reflections and shadows. Not a launcher choice: with it off the lighting turns black.`nOn: the game's own. Off: runs the Series S profile, the game's own mode without ray tracing (fastest, a little less detail).`nProfile: On with High end (Series X), Off with Low end (Series S)."
     DebugMode      = "For reporting a new problem (crash or not): the game writes everything it can into its log (what each part of the frame cost on the card, pipelines, memory, dropped draws, crash data, every thread's state at 2, 10 and 30 minutes). Slower and big logs: turn it on, play until the problem shows, close the game and send the logs (Tools > Save Logs). Turn it off for normal play."
     CrashReports   = "After a crash, the launcher can send a crash report to the developers of this jaxe build: the newest logs and settings (what you were doing, why it crashed, this PC's graphics card, processor and memory), with your user name, the PC's name and network addresses taken out.`nAsk prompts when the game crashes, or the next time you open the launcher if it was closed. Always sends without asking. Never only offers to save the logs to your desktop."
@@ -10485,7 +10540,7 @@ function Show-SwitchesGuide {
         ,@('JAXE_UPSCALER_SCALE', '0.6667', 'Render scale: 1.0 native, 0.77 Ultra Quality, 0.6667 Quality, 0.58 Balanced, 0.5 Performance, 0.3333 Ultra Performance. Lower = faster, softer.')
         ,@('JAXE_FSR_VERSION', '3.1', 'Forces the FSR version (upscaler and frame generation). Unset = the newest the driver offers.')
         ,@('JAXE_FRAME_GENERATION', '2x', 'Frame generation multiplier, used with JAXE_FRAME_GENERATOR. Smoother motion, not faster game speed; use from about 40 real fps.')
-        ,@('JAXE_FRAME_GENERATOR', 'fsr', 'Which frame generator: fsr or dlss (Apex ANR FG goes through dlss).')
+        ,@('JAXE_FRAME_GENERATOR', 'fsr', 'Frame generator (fsr, dlss or anr). ANR via OptiScaler uses dlss.')
         ,@('JAXE_FSR_FG_VERSION', '3.1', 'FSR frame-generation version; 3.1 is used on cards other than the RX 9000 series.')
         ,@('JAXE_XESS_FG', '2', 'XeSS frame generation count (2, 3 or 4).')
         ,@('JAXE_ANTILAG2', '1', 'AMD Anti-Lag 2: less input lag. Works with FSR 2x frame generation or none; not with XeSS or OptiScaler frame generation.')
@@ -11084,6 +11139,8 @@ function Get-HelpHint([string]$key) {
     if ($key -eq 'Upscaler' -and $s.Upscaler -eq 'NoExcuse-SR') { return $help.NoExcuseMode }
     if ($key -eq 'Upscaler' -and $s.Upscaler -eq 'FSR 4 INT8 Exact (RX 6000/7000)') { return $help.NativeFsrExact }
     if ($key -eq 'Upscaler' -and $s.Upscaler -eq 'FSR 4 FP8 Exact (RX 9000)') { return $help.Fp8Exact }
+    if (($key -eq 'Upscaler' -and $s.Upscaler -like 'ANR *') -or
+        ($key -eq 'FrameGen' -and $s.FrameGen -like 'ANR * (Native)')) { return $help.NativeAnr }
     if ($key -eq 'Upscaler' -and $s.Upscaler -eq 'DittoSR (Experimental)') { return $help.DittoSR }
     $h = [string]$help[$key]
     if (-not $h) { return '' }
@@ -11241,7 +11298,7 @@ function Invoke-RowChanged([string]$key) {
     $s[$key] = Get-Val $boxes[$key]
     # Keep manual choices consistent with Get-Launch. Only an explicit edit
     # resolves a conflict, so opening a saved profile leaves it untouched.
-    if ($s.Taa -in 'Native TAA (no upscaler)', 'Off' -and $s.Upscaler -in 'FSR', 'XeSS', 'FSR 4.1.2 Lite (Experimental)', 'DittoSR (Experimental)', 'NoExcuse-SR', 'FSR 4 INT8 Exact (RX 6000/7000)', 'FSR 4 FP8 Exact (RX 9000)') {
+    if ($s.Taa -in 'Native TAA (no upscaler)', 'Off' -and $s.Upscaler -in 'FSR', 'XeSS', 'FSR 4.1.2 Lite (Experimental)', 'DittoSR (Experimental)', 'ANR SR (Experimental)', 'ANR RR (Experimental)', 'NoExcuse-SR', 'FSR 4 INT8 Exact (RX 6000/7000)', 'FSR 4 FP8 Exact (RX 9000)') {
         if ($key -eq 'Upscaler') { $s.Taa = 'Default'; Set-Val 'Taa' }
         elseif ($key -eq 'Taa' -and $s.FrameGen -eq 'Off') { $s.Upscaler = 'Off'; Set-Val 'Upscaler' }
     }
@@ -12193,7 +12250,7 @@ Add-Choice $sec 'HDR paper white (nits)' 'HdrPaperWhite' @('100', '150', '200', 
 Add-Choice $sec 'Texture filtering' 'Anisotropy' @('Game', '4x', '8x', '16x', '16x (all textures)')
 Add-Choice $sec 'V-Sync' 'VSync' @('Off', 'On')
 $sec = New-UiSection $pGr 'Upscaling'
-Add-Choice $sec 'Upscaler' 'Upscaler' @('Profile', 'Game', 'FSR', 'FSR 4.1.2 Lite (Experimental)', 'DittoSR (Experimental)', 'NoExcuse-SR', 'FSR 4 INT8 Exact (RX 6000/7000)', 'FSR 4 FP8 Exact (RX 9000)', 'XeSS', 'Off') -Combo
+Add-Choice $sec 'Upscaler' 'Upscaler' @('Profile', 'Game', 'FSR', 'FSR 4.1.2 Lite (Experimental)', 'DittoSR (Experimental)', 'ANR SR (Experimental)', 'ANR RR (Experimental)', 'NoExcuse-SR', 'FSR 4 INT8 Exact (RX 6000/7000)', 'FSR 4 FP8 Exact (RX 9000)', 'XeSS', 'Off') -Combo
 Add-Choice $sec 'NoExcuse-SR mode' 'NoExcuseMode' @('Quality','Balanced','Performance') -Combo
 Add-Choice $sec 'FSR version' 'FsrVersion' @('Auto', '4.1 (FSR 4)', '3.1 (FSR 3)')
 Add-Choice $sec 'Upscale quality' 'UpscaleQuality' @('Profile', 'Native', 'Ultra Quality', 'Quality', 'Balanced', 'Performance', 'Ultra Performance')
@@ -12266,7 +12323,7 @@ Add-Choice $script:lensSection 'Exposure (experimental)' 'LensExposure' @('Defau
 $script:nrAutoPrompted = $false
 $pFg = New-UiPage 'Frame generation' 'Every frame generation setting in one place. The two choices below always match.' 'E916' $true
 $sec = New-UiSection $pFg 'Frame generation'
-Add-Choice $sec 'Frame generation' 'FrameGen' @('Off', 'FSR 2x', 'NoExcuse-FG (OptiScaler)', 'XeSS 2x', 'XeSS 3x', 'XeSS 4x', 'XeSS 3x (OptiScaler)', 'XeSS 4x (OptiScaler)', 'XeSS 5x (AMD-NR)', 'XeSS 6x (AMD-NR)', 'ANR 2x (OptiScaler)', 'ANR 3x (OptiScaler)', 'ANR 4x (OptiScaler)')
+Add-Choice $sec 'Frame generation' 'FrameGen' @('Off', 'FSR 2x', 'NoExcuse-FG (OptiScaler)', 'XeSS 2x', 'XeSS 3x', 'XeSS 4x', 'XeSS 3x (OptiScaler)', 'XeSS 4x (OptiScaler)', 'XeSS 5x (AMD-NR)', 'XeSS 6x (AMD-NR)', 'ANR 2x (OptiScaler)', 'ANR 3x (OptiScaler)', 'ANR 4x (OptiScaler)', 'ANR 2x (Native)', 'ANR 3x (Native)', 'ANR 4x (Native)', 'ANR 5x (Native)', 'ANR 6x (Native)') -Combo
 Add-Choice $sec 'FSR 2x frame pacing' 'FsrFgPacing' @('Auto', 'AMD driver', 'Jaxe')
 Add-Choice $sec 'Anti-Lag 2 (AMD)' 'AntiLag' @('Off', 'On')
 $sec = New-UiSection $pFg 'AMD-NR multi-frame generation (XeSS 2x-6x / FSR 2x)'
@@ -13431,7 +13488,7 @@ Add-Tool 'Mods and add-ons' 'E896' 'Get AMD-NR Suite' "Download and install AMD-
 Add-Tool 'Mods and add-ons' 'E896' 'Get AMD-NR Mochi' "Download and install the Mochi $AmdNrMochiVer Direct D3D12 ACO neural rendering runtime (121 MB) into amdnr\ for RDNA 2, 3 and 4." { [void](Invoke-AmdNrPackageDownload 'mochi') }
 Add-Tool 'Mods and add-ons' 'E896' 'Get AMD-NR Launcher' "Download the optional official AMD-NR Launcher ($AmdNrLauncherVer, 76 MB) into amdnr\ for local NR model extraction, Play Anywhere and Desktop NR." { [void](Invoke-AmdNrPackageDownload 'launcher') }
 Add-Tool 'Mods and add-ons' 'E8B7' 'Open AMD-NR Folder' "Open the amdnr\ folder holding your downloaded AMD-NR Suite, Mochi runtime and model tools." { New-Item -ItemType Directory -Force $AmdNrDir | Out-Null; Start-Process $AmdNrDir }
-Add-Tool 'Mods and add-ons' 'E896' 'Get ANR FG' "Download and set up Apex Neural Rendering FG (V.B20) from its GitHub release into bin\OptiScaler\custom. Also happens by itself the first time ANR is picked." { if (Get-Anr) { Show-Msg "Apex ANR FG (V.B20) is set up in bin\OptiScaler\custom. Pick ANR 2x/3x/4x (OptiScaler) under Graphics > Frame generation." | Out-Null } else { Show-Msg "Apex ANR FG could not be downloaded (offline?). Try again later." 'OK' 'Warning' | Out-Null } }
+Add-Tool 'Mods and add-ons' 'E896' 'Get ANR FG' "Download and set up Apex Neural Rendering FG (V.B20) from its GitHub release into bin\OptiScaler\custom. Also happens the first time ANR (OptiScaler) is picked." { if (Get-Anr) { Show-Msg "Apex ANR FG (V.B20) is set up in bin\OptiScaler\custom. Pick ANR 2x/3x/4x (OptiScaler) under Graphics > Frame generation." | Out-Null } else { Show-Msg "Apex ANR FG could not be downloaded (offline?). Try again later." 'OK' 'Warning' | Out-Null } }
 Add-Tool 'Mods and add-ons' 'EC05' 'Get Custom Radio' "Install or update Custom Radio v2.0.4 by kunaiss. Enable Mods > Mod menu (VISE) for single-player. Play local files, Spotify or YouTube links. The plugin downloads extra tools for YouTube. Your music and settings stay." { if (Get-Radio) { Show-Msg "Custom Radio Station is installed.`n`nEnable Mods > Mod menu (VISE) and start single-player. Add music in the folder that opens now, or choose a source under Pause > Custom Radio Settings > Sources." | Out-Null; Start-Process (Join-Path $script:radioDir 'music') } else { Show-Msg 'Custom Radio Station could not be downloaded (offline, or the download changed). Try again later.' 'OK' 'Warning' | Out-Null } }
 Add-Tool 'Mods and add-ons' 'E716' 'Update Multiplayer' "Get the newest FasterMP (online multiplayer, Mods > Multiplayer). It also updates by itself at every launch." { Update-Sixm }
 Add-Tool 'Mods and add-ons' 'E777' 'Update VISE' "Check for the newest VISE mod menu now (Mods > Mod menu) and repair it. It also checks by itself every 6 hours; a release known to break something is skipped." { Update-ViseNow }
@@ -13813,12 +13870,19 @@ function Open-NoExcuseSetup {
         Start-Process -FilePath 'https://github.com/versodv/NoExcuse-Launcher/releases/latest' -ErrorAction Stop
     } catch { Show-Toast (TL 'msg.noExcuseUnavailable' 'NoExcuse-SR unavailable. Check the plugin and shader cache.') 'E946' }
 }
+function Update-AnrView($key) {
+    $row = $script:uiRows[$key]
+    if (!$row.AnrLink) { return }
+    $native = if ($key -eq 'FrameGen') { $s.FrameGen -like 'ANR * (Native)' } else { $s.Upscaler -like 'ANR *' }
+    $row.AnrLink.Visibility = if ($native) { 'Visible' } else { 'Collapsed' }
+    $row.Hint.TextWrapping = if ($native -or ($key -eq 'FrameGen' -and $s.FrameGen -eq 'NoExcuse-FG (OptiScaler)')) { 'Wrap' } else { 'NoWrap' }
+}
 function Update-NoExcuseFgView {
     if (!$script:fgUpdate) { return }
     $selected = $s.FrameGen -eq 'NoExcuse-FG (OptiScaler)'
     $script:fgUpdate.Visibility = if ($selected) { 'Visible' } else { 'Collapsed' }
     $script:uiRows.FrameGen.Hint.Text = Get-HelpHint 'FrameGen'
-    $script:uiRows.FrameGen.Hint.TextWrapping = if ($selected) { 'Wrap' } else { 'NoWrap' }
+    Update-AnrView 'FrameGen'
 }
 function Update-NoExcuseView {
     $row = $script:uiRows['NoExcuseMode']
@@ -14012,8 +14076,8 @@ function Update-GlobalSearch($query) {
                 if (!$r.SearchText) {
                     $r.SearchText = ("$($labels[$r.Key]) $($help[$r.Key]) $(T ('sec.' + $sec.Title))").ToLower()
                     if ($r.Key -eq 'LensEffects') { $r.SearchText += ' starburst streaks ghosts bloom flare glare precision exposure' }
-                    if ($r.Key -eq 'Upscaler') { $r.SearchText += ' dittosr noexcuse-sr noexcuse sr int8 exact rx 6000 rx 7000 fp8 exact rx 9000' }
-                    if ($r.Key -eq 'FrameGen') { $r.SearchText += ' noexcuse-fg noexcusefg noexcuse fg adaptive mfg' }
+                    if ($r.Key -eq 'Upscaler') { $r.SearchText += ' anr apex ray reconstruction super resolution dittosr noexcuse-sr noexcuse sr int8 exact rx 6000 rx 7000 fp8 exact rx 9000' }
+                    if ($r.Key -eq 'FrameGen') { $r.SearchText += ' anr apex native noexcuse-fg noexcusefg noexcuse fg adaptive mfg' }
                     if ($r.Key -eq 'AmdNrQuickNr') { $r.SearchText += ' dlss 5 dlss5 mochi amd-nr' }
                 }
                 $hit = if ($r.Key -eq 'NoExcuseMode') { $s.Upscaler -eq 'NoExcuse-SR' }
@@ -14199,6 +14263,8 @@ function Set-Desc($key) {
     $sep = New-Object Windows.Controls.Border; $sep.Height = 1; $sep.Margin = '0,20,0,18'; Res $sep 'Background' 'LineBrush'
     [void]$b.Children.Add($sep)
     $txt = [string]$help[$key]
+    if (($key -eq 'Upscaler' -and $s.Upscaler -like 'ANR *') -or
+        ($key -eq 'FrameGen' -and $s.FrameGen -like 'ANR * (Native)')) { $txt = Get-HelpHint $key }
     if ($key -eq 'FrameGen' -and $s.FrameGen -eq 'NoExcuse-FG (OptiScaler)') { $txt = Get-HelpHint $key }
     if ($key -eq 'Upscaler' -and $s.Upscaler -in 'NoExcuse-SR','FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)') { $txt = Get-HelpHint $key }
     if ($key -eq 'Upscaler' -and $s.Upscaler -eq 'DittoSR (Experimental)') {
@@ -14507,10 +14573,13 @@ function Show-Tier([switch]$FromEdit) {
         $s.AmdNrFgMode -ne 'Off' -or $s.FrameRate -eq '30 game, 60 shown')) { 'Visible' } else { 'Collapsed' }
     $script:uiProfNote.Visibility = $(if ($low) { 'Visible' } else { 'Collapsed' })
     if ($boxes['FsrVersion']) {
-        $boxes['FsrVersion'].IsEnabled = $s.Upscaler -notin 'FSR 4.1.2 Lite (Experimental)','DittoSR (Experimental)','NoExcuse-SR','FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)'
+        $boxes['FsrVersion'].IsEnabled = $s.Upscaler -notin 'FSR 4.1.2 Lite (Experimental)','DittoSR (Experimental)','ANR SR (Experimental)','ANR RR (Experimental)','NoExcuse-SR','FSR 4 INT8 Exact (RX 6000/7000)','FSR 4 FP8 Exact (RX 9000)'
     }
     if ($boxes['UpscaleQuality']) { $boxes['UpscaleQuality'].IsEnabled = $s.Upscaler -notin 'Off','Game' }
-    if ($boxes['Upscaler']) { $script:uiRows.Upscaler.Hint.Text = Get-HelpHint 'Upscaler' }
+    if ($boxes['Upscaler']) {
+        $script:uiRows.Upscaler.Hint.Text = Get-HelpHint 'Upscaler'
+        Update-AnrView 'Upscaler'
+    }
     Update-NoExcuseFgView
     Update-NoExcuseView
     $selectedEngine = Select-PlayEngine $hw $s

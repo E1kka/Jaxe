@@ -210,6 +210,23 @@ On Ryzen PCs with 8–16 logical processors, the current engine starts with CPU 
 </details>
 
 <details>
+<summary><strong>Try native Apex Neural Rendering (experimental)</strong></summary>
+
+For offline play, install the [Apex ANR 0.2.1 Windows x64 SDK](https://github.com/apex-compute/ANR/releases/tag/v0.2.1) separately. The default profile is unchanged.
+
+1. With the game closed, extract `anr-sdk-windows-x64-0.2.1.zip`. Its SHA-256 is `3c12d3dc4f47dc25e51aa6de28649857a0b6fe6660cbeb13b7a19b521128e5c5`.
+2. Copy the **contents** of the SDK's `bin` folder into a new `bin/anr` folder under Jaxe. You should have `bin/anr/anr.dll` next to the SDK's tables and subfolders. Jaxe checks all files before loading the SDK. The SDK may create `bridge/anr-vkloader.dll` on first use. Jaxe accepts this copy only if it matches the Windows Vulkan loader.
+3. In **Graphics**, open **Upscaler**. Pick **ANR SR (Experimental)** for Super Resolution or **ANR RR (Experimental)** for Ray Reconstruction. Choose **Native** under **Upscale quality** for native-resolution anti-aliasing. Start with frame generation off.
+4. For optional frame generation, open **Frame generation** and pick **ANR 2x (Native)** through **ANR 6x (Native)**. The existing **ANR (OptiScaler)** choices use a separate add-on. Avoid combining a native choice with a proxy. Disable any manual OptiScaler installation first.
+5. Check **Upscaler** and **Frame gen** separately in the performance overlay. RR uses the scene's material surfaces, with camera data and reflection distances when available. It falls back to SR when it cannot match the surfaces. FSR handles frames ANR cannot upscale. With standalone ANR frame generation, the selected upscaler stays active. Missing native FG leaves the real frames. Image quality and performance still need gameplay testing.
+
+With **Sharpening** set to **Profile**, native ANR SR and RR use 20%. Switching back restores the usual profile strength. Frame generation alone leaves sharpening unchanged. Choose a manual value in the launcher or **F10 → Picture → Upscaler sharpening** to override the profile across upscalers.
+
+To revert, select **FSR** and **Off** for frame generation. You can then remove the separate `bin/anr` folder with the game closed.
+
+</details>
+
+<details>
 <summary><strong>Try DittoSR (experimental)</strong></summary>
 
 For offline play, Jaxe can request [Vancete’s DittoSR 0.7.1](https://github.com/Vancete/DittoSR/releases/tag/v0.7.1) through the bundled OptiScaler. **Profile** still uses FSR.
@@ -227,7 +244,7 @@ Jaxe checks the DLL against the 0.7.1 release. A missing, different or extra DLL
 
 - The current engine starts GPU buffer heaps at **8 MiB** on all profiles. Larger requests can use 16 or 32 MiB. If you see more stutter or higher VRAM use, enter `JAXE_CARD_HEAP_MB=0` in **Advanced switches** and restart the game to restore the previous sizing. Remove the entry and restart to return to automatic sizing. The separate legacy RX 6000 executable keeps its own allocator.
 - Leave **Graphics → Memory and stability → Memory management** on **Auto** to manage texture streaming against the Windows GPU budget on discrete GPUs. Auto uses the reported VRAM capacity to choose a starting pool and adjusts detail under pressure. The expanded policy is experimental. Below 8 GB, **Play → Series S without frame generation** offers a lower-memory option. Profile keeps Series X until you choose otherwise.
-- Choosing **FSR**, **FSR Lite**, **DittoSR** or **XeSS** switches incompatible **Native TAA** or **TAA Off** back to **Default**. With frame generation off, choosing either native mode last turns upscaling off.
+- Choosing **FSR**, **FSR Lite**, **DittoSR**, **ANR SR/RR** or **XeSS** switches incompatible **Native TAA** or **TAA Off** back to **Default**. With frame generation off, choosing either native mode last turns upscaling off.
 - With **Series S** and **Upscaler → Game**, choose **1080p** to use the game's built-in FSR4. At other explicit resolutions Jaxe keeps the selected output size and uses the game's temporal upscaler. Jaxe's own FSR and XeSS options remain available.
 - For **PS5 Pro**, choose **Graphics → Console profile → PS5 Pro** and restart, or use `--console ps5-pro` with `jaxe run`. Jaxe loads the game's built-in Pro graphics preset, including ray-traced sun, local and distant light shadows, while keeping the Series X hardware model. The older RX 6000 executable falls back to Series X and keeps your choice for the newest engine.
 - When you select **PS5 Pro** in the launcher, compatible desktops also get [enhanced reflections, textures and volumetrics](docs/graphics-trials.md#ps5-pro-detail-defaults) automatically. Leave the console on **Profile** to keep automatic console selection. To keep PS5 Pro with standard detail, set `JAXE_PRO_DETAIL=0` in Advanced variables and restart.

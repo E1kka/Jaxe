@@ -217,6 +217,15 @@ help.Upscaler|Perfil e FSR usam o FSR original. Tamb\u00e9m \u00e9 poss\u00edvel
 help.DittoSR|O DittoSR requer a DLL 0.7.1 separada e s\u00f3 funciona no modo offline.
 opt.FSR 4.1.2 Lite (Experimental)|FSR 4.1.2 Lite (Experimental)
 opt.DittoSR (Experimental)|DittoSR (Experimental)
+help.NativeAnr|Somente offline. Copie o conte\xfado de bin do SDK 0.2.1 para Windows para bin/anr. SR aumenta a resolu\xe7\xe3o. RR tamb\xe9m reconstr\xf3i reflexos quando h\xe1 dados.
+msg.anrUnavailable|ANR nativo ignorado. Confira o SDK 0.2.1 em bin/anr e desative os proxies.
+opt.ANR 2x (Native)|ANR 2x (Nativo)
+opt.ANR 3x (Native)|ANR 3x (Nativo)
+opt.ANR 4x (Native)|ANR 4x (Nativo)
+opt.ANR 5x (Native)|ANR 5x (Nativo)
+opt.ANR 6x (Native)|ANR 6x (Nativo)
+opt.ANR SR (Experimental)|ANR SR (Experimental)
+opt.ANR RR (Experimental)|ANR RR (Experimental)
 msg.dittoUnavailable|DittoSR indispon\u00edvel. Verifique a DLL 0.7.1 e a instala\u00e7\u00e3o manual do OptiScaler.
 help.UpscaleQuality|Escala da resolu\u00e7\u00e3o interna antes do upscaling FSR ou XeSS:\n- Native (1.0x): resolu\u00e7\u00e3o de sa\u00edda completa (s\u00f3 antialiasing \u2014 a imagem mais n\u00edtida, maior custo de GPU)\n- Ultra Quality (0.77x / escala 1.3x): clareza quase nativa com um pequeno ganho de FPS\n- Quality (0.67x / escala 1.5x): 2/3 por eixo (1440p -> 960p, 4K -> 1440p) \u2014 o melhor equil\u00edbrio\n- Balanced (0.58x / escala 1.72x): bom meio-termo para cenas pesadas\n- Performance (0.50x / escala 2.0x): metade da resolu\u00e7\u00e3o por eixo (1080p -> 540p, 4K -> 1080p)\n- Ultra Performance (0.33x / escala 3.0x): um ter\u00e7o por eixo \u2014 FPS m\u00e1ximo, imagem mais suave\nCom FSR ou XeSS, o perfil ajusta a escala \u00e0 GPU e \u00e0 tela.
 help.NativeFsrExact|Apenas RX 6000/7000. Requer o pacote INT8 Exact separado. Se faltarem arquivos ou houver altera\u00e7\u00f5es, ser\u00e1 usado o FSR 4 original. Reinicie o jogo.
@@ -263,7 +272,7 @@ help.D_rt_directional_shadows|Sombras do sol com ray tracing (s\u00f3 Series X /
 help.D_rt_dynamic_shadows|Sombras com ray tracing de coisas em movimento (s\u00f3 Series X / PS5 Pro). Off \u00e9 mais r\u00e1pido.
 help.D_motion_blur|O desfoque de movimento do jogo. Desligado por padr\u00e3o em todo PC (Profile = off); on o traz de volta.
 help.Vignette|As bordas escurecidas da tela. Desligada por padr\u00e3o em todo PC; On traz a do pr\u00f3prio jogo de volta.
-help.D_upscaler_sharpening|FSR e DLSS. O XeSS e o redimensionamento do jogo ignoram este ajuste. De 0% (desativado) a 100% em passos de 10%.
+help.D_upscaler_sharpening|Para FSR, DLSS e ANR SR/RR nativo. O perfil usa 20% para ANR SR/RR. XeSS e o redimensionamento do jogo ignoram este ajuste. De 0% (desativado) a 100% em passos de 10%.
 help.RayTracing|A ilumina\u00e7\u00e3o, os reflexos e as sombras com ray tracing do jogo. N\u00e3o \u00e9 uma escolha do launcher: sem ele a ilumina\u00e7\u00e3o fica preta.\nOn: o do pr\u00f3prio jogo. Off: roda o perfil Series S, o modo do jogo sem ray tracing (o mais r\u00e1pido, um pouco menos de detalhe).\nProfile: On com High end (Series X), Off com Low end (Series S).
 help.CrashData|S\u00f3 quando o jogo fecha ('device removed'): o driver guarda o que a placa fazia, assim o log nomeia o shader que falhou. Um pouco mais lento. Ligue, jogue at\u00e9 fechar e depois Ferramentas > Salvar logs e envie o zip.
 help.Hdr|Imagem HDR10 em monitor HDR. Ative o HDR no Windows antes (Configura\u00e7\u00f5es > Sistema > V\u00eddeo > Usar HDR); sem isso a imagem continua SDR.\nMenus e HUD a 200 nits (Advanced: JAXE_HDR_PAPER_WHITE=80..500). A gera\u00e7\u00e3o de quadros funciona com ele.

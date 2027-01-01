@@ -16399,6 +16399,9 @@ impl HostList {
     /// the layouts its barriers leave them in
     /// (`crate::resource::HostTexture::stated`).
     fn layouts_submitted(&self) {
+        if crate::anr::requested() == crate::anr::abi::RR {
+            crate::anr::guides::submitted(self.id());
+        }
         for (copy, sub, layout) in self
             .entries
             .lock()

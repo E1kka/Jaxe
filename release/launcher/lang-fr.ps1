@@ -217,6 +217,15 @@ help.Upscaler|Profil et FSR utilisent la version standard de FSR. Vous pouvez ch
 help.DittoSR|DittoSR n\u00e9cessite la DLL 0.7.1 s\u00e9par\u00e9e et le jeu hors ligne.
 opt.FSR 4.1.2 Lite (Experimental)|FSR 4.1.2 Lite (Exp\xe9rimental)
 opt.DittoSR (Experimental)|DittoSR (Exp\xe9rimental)
+help.NativeAnr|Hors ligne uniquement. Copiez le contenu de bin du SDK Windows 0.2.1 dans bin/anr. SR augmente la r\xe9solution. RR reconstruit aussi les reflets si les donn\xe9es sont disponibles.
+msg.anrUnavailable|ANR natif ignor\xe9. V\xe9rifiez le SDK 0.2.1 dans bin/anr et d\xe9sactivez les proxys.
+opt.ANR 2x (Native)|ANR 2x (Natif)
+opt.ANR 3x (Native)|ANR 3x (Natif)
+opt.ANR 4x (Native)|ANR 4x (Natif)
+opt.ANR 5x (Native)|ANR 5x (Natif)
+opt.ANR 6x (Native)|ANR 6x (Natif)
+opt.ANR SR (Experimental)|ANR SR (Exp\xe9rimental)
+opt.ANR RR (Experimental)|ANR RR (Exp\xe9rimental)
 msg.dittoUnavailable|DittoSR indisponible. V\u00e9rifiez la DLL 0.7.1 et toute installation manuelle d\u2019OptiScaler.
 help.UpscaleQuality|\u00c9chelle de la r\u00e9solution interne avant l'upscaling FSR ou XeSS :\n- Native (1.0x) : r\u00e9solution de sortie compl\u00e8te (anti-aliasing seul \u2014 l'image la plus nette, co\u00fbt GPU maximal)\n- Ultra Quality (0.77x / \u00e9chelle 1.3x) : clart\u00e9 quasi native avec un l\u00e9ger gain de FPS\n- Quality (0.67x / \u00e9chelle 1.5x) : 2/3 par axe (1440p -> 960p, 4K -> 1440p) \u2014 le meilleur compromis\n- Balanced (0.58x / \u00e9chelle 1.72x) : bon compromis pour les sc\u00e8nes exigeantes\n- Performance (0.50x / \u00e9chelle 2.0x) : la moiti\u00e9 de la r\u00e9solution par axe (1080p -> 540p, 4K -> 1080p)\n- Ultra Performance (0.33x / \u00e9chelle 3.0x) : un tiers par axe \u2014 FPS maximaux, image la plus douce\nAvec FSR ou XeSS, le profil adapte l\u2019\u00e9chelle au GPU et \u00e0 l\u2019\u00e9cran.
 help.NativeFsrExact|RX 6000/7000 uniquement. N\u00e9cessite le pack INT8 Exact s\u00e9par\u00e9. Si un fichier manque ou a chang\u00e9, FSR 4 standard est utilis\u00e9. Red\u00e9marrez le jeu.
@@ -263,7 +272,7 @@ help.D_rt_directional_shadows|Ombres du soleil en ray tracing (Series X / PS5 Pr
 help.D_rt_dynamic_shadows|Ombres en ray tracing des \u00e9l\u00e9ments mobiles (Series X / PS5 Pro uniquement). Off est plus rapide.
 help.D_motion_blur|Le flou de mouvement du jeu. D\u00e9sactiv\u00e9 par d\u00e9faut sur tout PC (Profile = off) ; on le r\u00e9tablit.
 help.Vignette|Les bords assombris de l'\u00e9cran. D\u00e9sactiv\u00e9 par d\u00e9faut sur tout PC ; On r\u00e9tablit celui du jeu.
-help.D_upscaler_sharpening|FSR et DLSS. XeSS et la mise \u00e0 l\u2019\u00e9chelle du jeu ignorent ce r\u00e9glage. De 0 % (d\u00e9sactiv\u00e9) \u00e0 100 % par pas de 10 %.
+help.D_upscaler_sharpening|Pour FSR, DLSS et ANR SR/RR natif. Le profil utilise 20 % pour ANR SR/RR. XeSS et la mise \u00e0 l\u2019\u00e9chelle du jeu ignorent ce r\u00e9glage. De 0 % (d\u00e9sactiv\u00e9) \u00e0 100 % par pas de 10 %.
 help.RayTracing|L'\u00e9clairage, les reflets et les ombres en ray tracing du jeu. Ce n'est pas un choix du launcher : sans lui, l'\u00e9clairage devient noir.\nOn : celui du jeu. Off : lance le profil Series S, le mode du jeu sans ray tracing (le plus rapide, un peu moins de d\u00e9tail).\nProfile : On avec High end (Series X), Off avec Low end (Series S).
 help.CrashData|Seulement quand le jeu plante ('device removed') : le pilote garde ce que faisait la carte, ainsi le journal nomme le shader fautif. Un peu plus lent. Activez-le, jouez jusqu'au plantage, puis Outils > Enregistrer les journaux et envoyez le zip.
 help.Hdr|Image HDR10 sur un \u00e9cran HDR. Activez d'abord le HDR dans Windows (Param\u00e8tres > Syst\u00e8me > Affichage > Utiliser HDR) ; sans cela, l'image reste SDR.\nMenus et HUD \u00e0 200 nits (Advanced : JAXE_HDR_PAPER_WHITE=80..500). La g\u00e9n\u00e9ration d'images fonctionne avec.

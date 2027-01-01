@@ -516,8 +516,18 @@ mod sampler {
 
     // The FFX input can be 3.1 even while DittoSR does the upscale. A loaded
     // proxy alone cannot confirm which shader model it ultimately selected.
-    fn upscaler_row(kind: u32, fsr: Option<&str>, variant: &str, loaded: bool) -> Row {
+    fn upscaler_row(
+        kind: u32, fsr: Option<&str>, variant: &str, loaded: bool, anr: crate::anr::Status,
+    ) -> Row {
+        use crate::anr::Status;
         let active = Tone::Rgb(GENERATED);
+        if kind == crate::dlss::FSR {
+            match anr {
+                Status::Starting(name) => return line("UPSCALER", format!("{name} STARTING"), Tone::Dim),
+                Status::Active(name) => return line("UPSCALER", name, active),
+                Status::Inactive => {}
+            }
+        }
         let (name, tone) = match (kind, fsr) {
             (crate::dlss::DLSS, _) => ("DLSS".to_owned(), active),
             (crate::dlss::XESS, _) => (
@@ -581,6 +591,7 @@ mod sampler {
                     None => (format!("XESS FG WAITING{via}"), Tone::Dim),
                 }
             }
+            Some(Generator::Anr) if each > 0 => (format!("ANR {}X", each + 1), active),
             Some(Generator::Dlss) if each > 0 => {
                 let label = match route {
                     "anr" if loaded => "ANR OPTISCALER".to_owned(),
@@ -1852,6 +1863,7 @@ mod sampler {
                     crate::fsr::version().as_deref(),
                     &std::env::var("JAXE_UPSCALER_VARIANT").unwrap_or_default(),
                     module_loaded("JAXE_UPSCALER_MODULE"),
+                    crate::anr::status(),
                 ));
                 // Its mode (XeSS: the one it was made with; others: by the render size's part of the output's) at the
                 // last upscale (the sizes stand under the rate).
@@ -1953,6 +1965,7 @@ mod sampler {
 
         #[test]
         fn upscaler_shows_provider_separately_from_ffx_input_and_fallback() {
+            use crate::anr::Status::Inactive;
             use crate::dlss::{DLSS, FSR, OWN};
             for (variant, loaded, v, expected) in [
                 ("fp8-exact", true, "4.1.2", "FSR 4 FP8 EXACT LOADED"),
@@ -1971,10 +1984,27 @@ mod sampler {
                 ("nr-exact", true, "4.1.2", "FSR 4 EXACT AMD-NR SET"),
                 ("nr-lossy-experimental", true, "4.1.2", "FSR 4 LOSSY EXP AMD-NR SET"),
             ] {
-                check_label(upscaler_row(FSR, Some(v), variant, loaded), "UPSCALER", expected);
+                check_label(upscaler_row(FSR, Some(v), variant, loaded, Inactive), "UPSCALER", expected);
             }
-            check_label(upscaler_row(DLSS, None, "dittosr", true), "UPSCALER", "DLSS");
-            check_label(upscaler_row(OWN, None, "lite", true), "UPSCALER", "GAME OWN");
+            check_label(upscaler_row(DLSS, None, "dittosr", true, Inactive), "UPSCALER", "DLSS");
+            check_label(upscaler_row(OWN, None, "lite", true, Inactive), "UPSCALER", "GAME OWN");
+        }
+
+        #[test]
+        fn upscaler_shows_pending_anr_then_the_actual_provider() {
+            use crate::anr::Status::{Active, Inactive, Starting};
+            use crate::dlss::{DLSS, FSR};
+            for (status, expected) in [
+                (Starting("ANR SR"), "ANR SR STARTING"),
+                (Starting("ANR RR"), "ANR RR STARTING"),
+                (Active("ANR SR"), "ANR SR"),
+                (Active("ANR RR"), "ANR RR"),
+                (Inactive, "FSR 3 (3.1.6)"),
+            ] {
+                check_label(upscaler_row(FSR, Some("3.1.6"), "", false, status), "UPSCALER", expected);
+            }
+            check_label(upscaler_row(FSR, Some("4.1.2"), "", false, Inactive), "UPSCALER", "FSR 4 (4.1.2)");
+            check_label(upscaler_row(DLSS, None, "", false, Starting("ANR RR")), "UPSCALER", "DLSS");
         }
 
         #[test]
