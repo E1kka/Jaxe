@@ -10526,6 +10526,7 @@ function Show-SwitchesGuide {
         ,@('JAXE_REFLECTION_RULES', '1', 'Apply linked temporal cache and spatial-filter corrections. Changes the four affected shader keys.')
         ,@('JAXE_FIXED_PARITY', '1', 'Test fixed checkerboard parity in selected FinalGather replacements. Keeps frame-varying noise.')
         ,@('JAXE_REFLECTION_SYNC', '1', 'AMD test: GPU barriers before and after recognized reflection passes.')
+        ,@('JAXE_BORG_TRACE', '1', 'Radeon green patch diagnostics. Logs sample positions and colors. Off by default. May reduce FPS.')
         ,@('JAXE_LIGHTING_PROBES', '1', 'AMD diagnostics: measure lighting and FSR textures around flicker events. Off by default. May affect performance.')
         ,@('JAXE_LIGHTING_DEEP', '1', 'Identify candidate atlas writers and measure adjacent shadow updates. Requires lighting probes.')
         ,@('JAXE_PROBE_CHAIN', '1', 'Sample ray records, atlas injection, filter mips and temporal GI. Enable the lighting monitor and probes too. Readbacks can affect timing.')
