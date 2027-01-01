@@ -271,16 +271,19 @@ pub(crate) fn operation(start: Option<Instant>, site: &'static str, calls: u64) 
     }
 }
 
-pub(crate) fn queued(at: Option<Instant>, list: usize) {
-    let Some(at) = at else { return };
+/// Capture the dequeue time before yielding or taking the stream lock.
+/// Only publish it alongside a measured claim. Stale jobs and tiny claims
+/// would otherwise crowd the last highway pass out of the bounded trace.
+pub(crate) struct QueueTime {
+    end: Instant,
+    ns: u64,
+}
+
+pub(crate) fn dequeued(at: Option<Instant>) -> Option<QueueTime> {
+    let at = at?;
     let end = Instant::now();
     let ns = end.saturating_duration_since(at).as_nanos() as u64;
-    if ns >= WORK_NS
-        && let Some(t) = TRACE.get()
-    {
-        let label = t.labels.hash_one(("list", list));
-        write(t, "list_queued", end, ns, label, 0);
-    }
+    (ns >= WORK_NS).then_some(QueueTime { end, ns })
 }
 
 /// Keep samples local while holding JOBS. Count time in sleeps that began
@@ -315,6 +318,7 @@ pub(crate) struct Activity {
     start: Instant,
     site: &'static str,
     stream: Option<usize>,
+    pub(crate) queue: Option<QueueTime>,
 }
 
 /// Only emit an opaque per-run label. Addresses are reused, so require a time
@@ -325,6 +329,7 @@ pub(crate) fn activity(site: &'static str, stream: Option<usize>) -> Option<Acti
         start: Instant::now(),
         site,
         stream,
+        queue: None,
     })
 }
 
@@ -345,7 +350,10 @@ impl Drop for Activity {
             let value = self
                 .stream
                 .map_or(0, |key| t.labels.hash_one(("list", key)));
-            emit(self.site, end, ns, value, false);
+            if let Some(q) = &self.queue {
+                write(t, "list_queued", q.end, q.ns, value, 0);
+            }
+            write(t, self.site, end, ns, value, 0);
         }
     }
 }
@@ -519,7 +527,16 @@ mod tests {
                 assert_eq!(label("object_wait,"), label("signal,"));
                 assert_ne!(label("signal,"), 123);
                 if mode == "3" {
-                    assert_eq!(label("list_queued,"), label("list_wait,"));
+                    // The fixture claims one list, then tries its drained stream again.
+                    let mut queues = log.lines().filter(|l| l.starts_with("list_queued,"));
+                    let queued = queues.next().unwrap();
+                    assert!(queues.next().is_none());
+                    let worker = log.lines().rfind(|l| l.starts_with("list_worker,")).unwrap();
+                    let fields = |row: &str, i| row.split(',').nth(i).unwrap().parse::<u64>().unwrap();
+                    assert_eq!(fields(queued, 4), fields(worker, 4));
+                    assert_eq!(fields(queued, 1), fields(worker, 1));
+                    assert!(fields(queued, 3) >= WORK_NS);
+                    assert!(fields(queued, 2) <= fields(worker, 2) - fields(worker, 3) / 1000);
                     assert!(label("worker_park,") >= 1_000_000);
                 } else {
                     assert!(!log.contains("list_queued,") && !log.contains("worker_park,"));
@@ -567,9 +584,8 @@ mod tests {
         std::thread::sleep(Duration::from_millis(105));
         drop(list);
         drop(waiting);
-        let queued_at = work_start();
-        crate::list::noted::replay_trace_fixture();
-        queued(queued_at, 123);
+        let queued_at = work_start().map(|_| wait);
+        crate::list::noted::replay_trace_fixture(queued_at);
         if let Some(at) = queued_at {
             let mut parked = Parking::default();
             parked.slept(at, true);

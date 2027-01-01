@@ -212,10 +212,21 @@ fn hand_over(this: This, s: &Arc<Stream>) {
 
 /// Makes the list's calls handed over, unless a thread is at it.
 fn run_line(this: This, s: &Arc<Stream>) -> bool {
-    translate(this, s, false)
+    translate(
+        this,
+        s,
+        false,
+        #[cfg(feature = "bench")]
+        None,
+    )
 }
 
-fn translate(this: This, s: &Arc<Stream>, background: bool) -> bool {
+fn translate(
+    this: This,
+    s: &Arc<Stream>,
+    background: bool,
+    #[cfg(feature = "bench")] queue: Option<crate::producer_trace::QueueTime>,
+) -> bool {
     // Drop the scope after the stream mutex, including on early release.
     #[cfg(feature = "bench")]
     let _activity;
@@ -227,7 +238,10 @@ fn translate(this: This, s: &Arc<Stream>, background: bool) -> bool {
     #[cfg(feature = "bench")]
     {
         let site = if background { "list_worker" } else { "list_local" };
-        _activity = crate::producer_trace::activity(site, Some(this as usize));
+        _activity = crate::producer_trace::activity(site, Some(this as usize)).map(|mut activity| {
+            activity.queue = queue;
+            activity
+        });
     }
     while !line.chunks.is_empty() {
         if background && demand::paused(s) {
@@ -400,10 +414,9 @@ fn worker(can_yield: bool) {
             }
         };
         #[cfg(feature = "bench")]
-        {
-            parking.finish();
-            crate::producer_trace::queued(job.2, job.0);
-        }
+        let queue = crate::producer_trace::dequeued(job.2);
+        #[cfg(feature = "bench")]
+        parking.finish();
         let Job(this, s, ..) = job;
         // Yield at most once per job on one automatic worker. Neither
         // the submitter nor a worker holding a list lock ever waits here.
@@ -414,7 +427,15 @@ fn worker(can_yield: bool) {
         }
         // (A list drained and freed since has no chunk left: its address is
         // then never followed.)
-        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| translate(this as This, &s, true)));
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            translate(
+                this as This,
+                &s,
+                true,
+                #[cfg(feature = "bench")]
+                queue,
+            )
+        }));
         if made.is_err() {
             tracing::error!("noted lists: a list call panicked on a thread of ours; aborting");
             std::process::abort();
@@ -1428,7 +1449,7 @@ mod tests {
 }
 
 #[cfg(all(test, feature = "bench"))]
-pub(crate) fn replay_trace_fixture() {
+pub(crate) fn replay_trace_fixture(queued_at: Option<std::time::Instant>) {
     unsafe fn slow(_: This, _: *mut u64) {
         std::thread::sleep(std::time::Duration::from_millis(3));
     }
@@ -1437,7 +1458,9 @@ pub(crate) fn replay_trace_fixture() {
     append(&mut words, slow, |_| {});
     lock(&stream.line).chunks.push_back(words);
     // The test callback ignores the list pointer.
-    assert!(translate(std::ptr::null(), &stream, true));
+    let replay = || translate(std::ptr::null(), &stream, true, crate::producer_trace::dequeued(queued_at));
+    assert!(replay());
+    assert!(!replay());
 }
 
 #[cfg(test)]

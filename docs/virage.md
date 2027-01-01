@@ -73,8 +73,10 @@ storage-request callbacks. It times each operation, so use it only for attributi
   callbacks on the same thread. Short spans below 100 µs are omitted.
   `list_paused` replaces `list_worker` when a worker yields to demand between chunks.
 - `list_queued` measures time from job insertion until a worker takes the job.
-  It carries the same per-run label as list ownership. A queued job may already
-  have been drained by another thread. `worker_park` runs from the first sleep
+  It is emitted only with a measured `list_worker` or `list_paused` span on
+  that thread, with the same label. Drained jobs and claims under 100 µs are
+  omitted. Sort by timestamps, since the queue row is written at claim completion.
+  `worker_park` runs from the first sleep
   until selection, including lock reacquisition. Its value counts nanoseconds
   in waits that **began** with queued but ineligible jobs. Both start at 500 µs.
 - After publication, `texture_release` covers scope exit, then `texture_clear`
