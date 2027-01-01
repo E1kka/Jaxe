@@ -33,6 +33,7 @@ Before handing off a change as ready, opening a PR or updating its code, do a se
 
 ## Shared rules
 
+- When a change uses someone else’s code, assets, research or ideas, add or update their entry in [THANKS.md](THANKS.md) in the same change. Name the original author or team, link the source and say what Jaxe used. Credit earlier authors when porting through a fork. Keep license and copyright notices intact.
 - Check the checkout, base, branch, status and diff first. Preserve existing work and authorship. Isolate your work in a separate worktree when needed. Stage only intended paths or hunks and inspect the staged diff. Never reset someone else's tree or overwrite a running install.
 - When several agents are already working, agree on file ownership, baseline and acceptance checks. Use separate build targets. Keep one owner for hardware, timing and publication. Hand off the tested revision, findings and open risks. Recheck the integrated result.
 - Keep one problem per change. Trace the setting or data from its source to every consumer, including fallbacks and persisted values. Include necessary tests, translations and docs. Avoid unrelated formatting or renames.
