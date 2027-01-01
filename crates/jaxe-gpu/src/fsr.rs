@@ -867,8 +867,10 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
     };
     let mut code = ffx::ERROR;
     let mut ran = false;
-    crate::list::with_state_now(title_list, |list, state| {
+    let anr = crate::anr::requested() != 0;
+    crate::list::with_upscaler(title_list, anr && crate::anr::available(), |list, parts, state| {
         ran = true;
+        let finish = parts.map_or(list, |(_, after)| after);
         let named = title.resources.map(|r| r.resource as This);
         let plan = UpscalePlan::new(
             named,
@@ -890,7 +892,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         let mut result = None;
         if missing_required(&host).next().is_none() {
             d.header.next = std::ptr::null_mut();
-            d.command_list = list.list.as_raw();
+            d.command_list = finish.list.as_raw();
             // The upscaler and frame generation need the same history boundary.
             if runtime.reset_next.swap(false, Relaxed) | crate::frame_work::take_ray_reset() {
                 d.reset = 1;
@@ -919,7 +921,6 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     transparency = host[5].is_some(), formats = ?d.resources.map(|r| r.description.format),
                     "optics FSR");
             }
-            let anr = crate::anr::requested() != 0;
             let mode = if anr { None } else { crate::nr::mode() };
             let reset = d.reset != 0;
             let neural = |mode: crate::nr::Mode| {
@@ -949,8 +950,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             }
             let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
             list.note_gpu_work();
-            let (native, switched) = if anr {
-                runtime.anr.lock().unwrap_or_else(|e| e.into_inner()).record(list, crate::anr::Frame {
+            let (native, switched) = if let Some((pass, after)) = parts {
+                runtime.anr.lock().unwrap_or_else(|e| e.into_inner()).record(list, pass, after, crate::anr::Frame {
                     textures: host, states: plan.states.map(legacy_state),
                     render: d.render, output: d.upscale, flags: ctx_flags,
                     planes: d.planes, fov: d.fov, jitter: d.jitter, scale: d.vectors_scale,
@@ -960,6 +961,10 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 (false, false)
             };
             d.reset |= u8::from(switched);
+            let list = finish;
+            if parts.is_some() {
+                list.note_gpu_work();
+            }
             result = Some(if native {
                 ffx::OK
             } else {
@@ -973,6 +978,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             if result == Some(ffx::OK) && let Some(output) = host[OUTPUT] {
                 if let Some(mode) = mode.filter(|m| !m.before) {
                     neural(mode);
+                }
+                if native && sharpness > 0.0 {
+                    crate::sharpen::record(list, state, output.as_raw(), ctx_flags & 1 != 0);
                 }
                 if !native && let Some(pass) = &runtime.highlights {
                     pass.record(list, output, d.upscale);
@@ -990,10 +998,13 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 );
             }
         }
+        let list = finish;
         plan.record(list, true);
         let Some(result) = result else { return };
         // The runtime left the list in a state of its own.
-        state.after_foreign(list);
+        if parts.is_none() {
+            state.after_foreign(list);
+        }
         // The list's run needs the context: destroyed only after it.
         list.hold(Box::new(runtime.clone()));
         if result != ffx::OK {

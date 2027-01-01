@@ -45,10 +45,28 @@ fn files(root: &Path, dir: &Path, names: &mut Vec<String>) -> anyhow::Result<()>
             files(root, &entry?.path(), names)?;
         }
     } else {
-        anyhow::ensure!(info.is_file() && names.len() < 58, "unexpected SDK file");
+        anyhow::ensure!(info.is_file() && names.len() < 59, "unexpected SDK file");
         names.push(dir.strip_prefix(root)?.to_string_lossy().replace('\\', "/"));
     }
     Ok(())
+}
+
+// The Vulkan bridge writes this private copy on first use. Never exempt a
+// DLL by name alone. Check it against System32 and retain its read lock too.
+const LOADER: &str = "bridge/anr-vkloader.dll";
+
+fn system_loader() -> anyhow::Result<Vec<u8>> {
+    let mut path = [0u16; 32768];
+    // SAFETY: the buffer length is in UTF-16 code units.
+    let n = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            path.as_mut_ptr(),
+            path.len() as u32,
+        )
+    } as usize;
+    anyhow::ensure!(n > 0 && n < path.len(), "no Windows system directory");
+    let dir = std::path::PathBuf::from(String::from_utf16(&path[..n])?);
+    Ok(std::fs::read(dir.join("vulkan-1.dll"))?)
 }
 
 fn checked(root: &Path) -> anyhow::Result<Vec<File>> {
@@ -66,9 +84,13 @@ fn checked(root: &Path) -> anyhow::Result<Vec<File>> {
         anyhow::ensure!(file.metadata()?.len() <= 256 << 20, "oversized SDK file");
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
-        records.extend(name.as_bytes());
-        records.push(0);
-        records.extend(digest(&bytes)?);
+        if name == LOADER {
+            anyhow::ensure!(bytes == system_loader()?, "unexpected ANR Vulkan loader");
+        } else {
+            records.extend(name.as_bytes());
+            records.push(0);
+            records.extend(digest(&bytes)?);
+        }
         held.push(file);
     }
     let hex: String = digest(&records)?
@@ -84,6 +106,7 @@ fn checked(root: &Path) -> anyhow::Result<Vec<File>> {
 
 pub(super) struct Api {
     pub ctx: usize,
+    last_error: LastError,
     pub create: Create,
     pub destroy: Destroy,
     pub sr: Eval<Sr>,
@@ -94,6 +117,19 @@ pub(super) struct Api {
 }
 
 impl Api {
+    pub(super) fn error(&self) -> String {
+        // SAFETY: copy the SDK-owned thread-local message under the API lock
+        // before any further calls, including release of a failed feature.
+        let text = unsafe { (self.last_error)(self.ctx) };
+        if text.is_null() {
+            return String::new();
+        }
+        unsafe { std::ffi::CStr::from_ptr(text) }
+            .to_string_lossy()
+            .trim()
+            .to_owned()
+    }
+
     fn open() -> anyhow::Result<Self> {
         let host = crate::host::host().ok_or_else(|| anyhow::anyhow!("no D3D12 device"))?;
         let root = std::env::current_exe()?.with_file_name("anr");
@@ -131,6 +167,7 @@ impl Api {
         let init = symbol!("anrInit", Init);
         let mut api = Self {
             ctx: 0,
+            last_error: symbol!("anrGetLastError", LastError),
             create: symbol!("anrCreateFeature", Create),
             destroy: symbol!("anrDestroyFeature", Destroy),
             sr: symbol!("anrEvaluateSr", Eval<Sr>),
@@ -151,7 +188,11 @@ impl Api {
             ..Default::default()
         };
         let result = unsafe { init(&desc, &mut api.ctx) };
-        anyhow::ensure!(result == 0 && api.ctx != 0, "anrInit returned {result}");
+        anyhow::ensure!(
+            result == 0 && api.ctx != 0,
+            "anrInit returned {result} {}",
+            api.error()
+        );
         Ok(api)
     }
 }
@@ -197,21 +238,35 @@ fn native_calls_receive_guides_and_fall_back_on_failure() {
         0
     }
     unsafe extern "C" fn sr(_: usize, h: usize, cmd: usize, d: &Sr) -> i32 {
-        if h == 1 && cmd != 0 && d.size == 616 && d.scale == [16., 16.] && d.reset == 1 {
+        if h == 1
+            && cmd != 0
+            && d.size == 616
+            && d.scale == [16., 16.]
+            && d.reset == 1
+            && d.exposure.absent()
+            && d.reactive.absent()
+            && d.transparency.absent()
+        {
             0
         } else {
             -1
         }
     }
     unsafe extern "C" fn rr(_: usize, h: usize, cmd: usize, d: &Rr) -> i32 {
+        let frame = CALLS.fetch_add(1, Relaxed);
+        let camera = u32::from(frame < 2);
         if h == 2
             && cmd != 0
             && d.size == 1200
             && d.base.size == 616
             && d.packed == 1
-            && d.has_view == 1
-            && d.has_projection == 1
-            && CALLS.fetch_add(1, Relaxed) == 0
+            && d.has_view == camera
+            && d.has_projection == camera
+            && d.base.exposure.absent()
+            && d.base.reactive.absent()
+            && d.base.transparency.absent()
+            && frame != 1
+            && (frame != 2 || d.base.reset != 0)
         {
             0
         } else {
@@ -225,10 +280,14 @@ fn native_calls_receive_guides_and_fall_back_on_failure() {
             -1
         }
     }
+    unsafe extern "C" fn last_error(_: usize) -> *const std::ffi::c_char {
+        c"simulated refusal".as_ptr()
+    }
     static STUB: OnceLock<Mutex<Api>> = OnceLock::new();
     let api = STUB.get_or_init(|| {
         Mutex::new(Api {
             ctx: 1,
+            last_error,
             create,
             destroy,
             sr,
@@ -255,9 +314,9 @@ fn native_calls_receive_guides_and_fall_back_on_failure() {
             Some(&inputs[0]),
             Some(&inputs[1]),
             Some(&inputs[2]),
-            None,
-            None,
-            None,
+            Some(&inputs[0]),
+            Some(&inputs[0]),
+            Some(&inputs[0]),
             Some(&inputs[3]),
         ],
         states: [64, 64, 64, 0, 0, 0, 8],
@@ -273,12 +332,20 @@ fn native_calls_receive_guides_and_fall_back_on_failure() {
     };
     let guides = Arc::new(Guides::new(&host.device, size).unwrap());
     let mut up = Upscaler::default();
-    for expected in [RR, SR] {
-        let data = Some((guides.clone(), Default::default()));
-        assert_eq!(up.dispatch(api, &list, frame(), data), Some(expected));
-        up.last = expected;
+    for expected in [Some(RR), None] {
+        let data = Some((guides.clone(), Some(Default::default())));
+        assert_eq!(up.dispatch(api, &list, frame(), data), expected);
+        up.last = expected.unwrap_or(0);
     }
     assert_eq!(CALLS.load(Relaxed), 2);
+    assert!(up.rr.feature.is_some());
+    assert_eq!(
+        up.dispatch(api, &list, frame(), Some((guides.clone(), None))),
+        Some(RR)
+    );
+    assert_eq!(up.rr.failures, 0);
+    up.last = RR;
+    assert_eq!(up.dispatch(api, &list, frame(), None), Some(SR));
     let generator = Feature::create(
         api,
         &CreateDesc {

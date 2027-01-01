@@ -1,6 +1,7 @@
 //! Optional native Apex Neural Rendering on Jaxe's D3D12 lists.
 pub(crate) mod abi;
 pub(crate) mod guides;
+mod output;
 mod sdk;
 
 use crate::host::HostList;
@@ -9,7 +10,10 @@ use std::sync::{
     Arc, OnceLock,
     atomic::{AtomicU32, Ordering::Relaxed},
 };
-use windows::{Win32::Graphics::Direct3D12::*, core::Interface};
+use windows::{
+    Win32::Graphics::{Direct3D12::*, Dxgi::Common::*},
+    core::Interface,
+};
 
 static ACTIVE: AtomicU32 = AtomicU32::new(0);
 pub(crate) fn active() -> Option<&'static str> {
@@ -79,7 +83,7 @@ impl Feature {
         // SAFETY: active context, matching descriptor and exclusive output.
         let code = unsafe { (api.create)(api.ctx, desc, &mut handle) };
         if code != 0 || handle == 0 {
-            tracing::warn!(code, kind = desc.kind, "ANR creation failed");
+            tracing::warn!(code, kind = desc.kind, detail = %api.error(), "ANR creation failed");
             return None;
         }
         tracing::info!(kind=desc.kind,render=?desc.render,output=?desc.output,"ANR feature created");
@@ -122,6 +126,7 @@ impl Feature {
             // SAFETY: presentation retains the resources and feature through its fence.
             unsafe { (api.fg)(api.ctx, self.handle, list.as_raw() as usize, f) }
         })
+        .map_err(|why| format!("{why} {}", api.error()))
     }
 }
 
@@ -150,12 +155,19 @@ fn phases(frame: &mut Fg, mut eval: impl FnMut(&mut Fg) -> i32) -> Result<bool, 
 struct Slot {
     feature: Option<Arc<Feature>>,
     key: Option<Key>,
+    failures: u8,
+    started: bool,
 }
+
+// A transient refusal (e.g. the first frame after a cut) must not
+// permanently disable this resolution. Do not retry a broken backend forever.
+const MAX_FAILURES: u8 = 30;
 
 #[derive(Default)]
 pub(crate) struct Upscaler {
     sr: Slot,
     rr: Slot,
+    output: output::Pool,
     last: u32,
 }
 
@@ -178,33 +190,83 @@ fn flags(ffx: u32, auto: bool) -> u32 {
     ((ffx & 31) ^ 2) | if auto { 64 } else { 0 }
 }
 
+fn fits(desc: &D3D12_RESOURCE_DESC, size: [u32; 2]) -> bool {
+    desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
+        && desc.DepthOrArraySize == 1
+        && desc.SampleDesc.Count == 1
+        && desc.Width >= u64::from(size[0])
+        && desc.Height >= size[1]
+}
+
+fn exposure_format(d: &D3D12_RESOURCE_DESC) -> bool {
+    fits(d, [1, 1])
+        && d.Width == 1
+        && d.Height == 1
+        && matches!(d.Format, DXGI_FORMAT_R16_FLOAT | DXGI_FORMAT_R32_FLOAT)
+}
+
+type Camera = (Matrix, Matrix);
+
 impl Upscaler {
-    pub(crate) fn record(&mut self, list: &HostList, frame: Frame) -> (bool, bool) {
+    pub(crate) fn record(
+        &mut self,
+        before: &HostList,
+        pass: &HostList,
+        after: &HostList,
+        frame: Frame,
+    ) -> (bool, bool) {
         let previous = self.last;
-        self.last = self.evaluate(list, frame).unwrap_or(0);
+        self.last = self.evaluate(before, pass, after, frame).unwrap_or(0);
         ACTIVE.store(self.last, Relaxed);
         (self.last != 0, previous != self.last)
     }
 
-    fn evaluate(&mut self, list: &HostList, f: Frame) -> Option<u32> {
+    fn evaluate(
+        &mut self,
+        before: &HostList,
+        pass: &HostList,
+        after: &HostList,
+        f: Frame,
+    ) -> Option<u32> {
         let api = sdk::api()?;
         let depth = f.textures[1]?;
         let guides = if requested() == RR {
-            guides::take(list, depth, f.render).zip(crate::dlssfg::anr_camera(
-                f.planes,
-                f.fov,
-                f.flags & 8 != 0,
-            ))
+            guides::prepare(before, depth, f.render).map(|g| {
+                (
+                    g,
+                    crate::dlssfg::anr_camera(f.planes, f.fov, f.flags & 8 != 0),
+                )
+            })
         } else {
             None
         };
         if requested() == RR && guides.is_none() {
             static WARN: std::sync::Once = std::sync::Once::new();
             WARN.call_once(|| {
-                tracing::info!("ANR RR missing matching scene guides or camera, trying SR")
+                tracing::info!("ANR RR waiting for matching scene surfaces, trying SR")
             });
         }
-        self.dispatch(api, list, f, guides)
+        let out = f.textures[6]?;
+        // SAFETY: the title keeps the output alive through this dispatch.
+        let desc = unsafe { out.GetDesc() };
+        if desc.Format != DXGI_FORMAT_R9G9B9E5_SHAREDEXP {
+            return self.dispatch(api, pass, f, guides);
+        }
+        if !fits(&desc, f.output)
+            || !desc
+                .Flags
+                .contains(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)
+            || f.textures[..3].contains(&Some(out))
+        {
+            return None;
+        }
+        let target = self.output.prepare(before, after, out, f.output)?;
+        let mut redirected = f;
+        redirected.textures[6] = Some(target.texture.as_ref());
+        redirected.states[6] = D3D12_RESOURCE_STATE_UNORDERED_ACCESS.0 as u32;
+        let result = self.dispatch(api, pass, redirected, guides);
+        target.finish(after, result.is_some());
+        result
     }
 
     fn dispatch(
@@ -212,12 +274,25 @@ impl Upscaler {
         api: Provider,
         list: &HostList,
         f: Frame,
-        guides: Option<(Arc<guides::Guides>, (Matrix, Matrix))>,
+        guides: Option<(Arc<guides::Guides>, Option<Camera>)>,
     ) -> Option<u32> {
-        let flags = flags(
-            f.flags,
-            f.textures[3].is_none() || f.flags & crate::ffx::AUTO_EXPOSURE != 0,
-        );
+        let output = f.textures[6]?;
+        // SAFETY: the title resources are live through submission.
+        let desc = |r: &ID3D12Resource| unsafe { r.GetDesc() };
+        let mv_size = if f.flags & 2 != 0 { f.output } else { f.render };
+        for (i, size) in [(0, f.render), (1, f.render), (2, mv_size), (6, f.output)] {
+            let t = f.textures[i]?;
+            if !fits(&desc(t), size) || (i != 6 && t == output) {
+                static BAD: std::sync::Once = std::sync::Once::new();
+                BAD.call_once(|| {
+                    tracing::warn!(slot = i, ?size, "ANR invalid texture size or output alias")
+                });
+                return None;
+            }
+        }
+        let exposure = f.flags & crate::ffx::AUTO_EXPOSURE == 0
+            && f.textures[3].is_some_and(|t| t != output && exposure_format(&desc(t)));
+        let flags = flags(f.flags, !exposure);
         let texture = |i: usize| {
             f.textures[i]
                 .map(|r| Texture::new(r, f.states[i]))
@@ -229,9 +304,13 @@ impl Upscaler {
             depth: texture(1),
             motion: texture(2),
             output: texture(6),
-            exposure: texture(3),
-            reactive: texture(4),
-            transparency: texture(5),
+            // The game's optional FSR masks are not ANR inputs. Leave
+            // those slots empty, including on the Vulkan bridge.
+            exposure: if exposure {
+                texture(3)
+            } else {
+                Texture::default()
+            },
             render: f.render,
             jitter: f.jitter,
             scale: f.scale,
@@ -259,20 +338,24 @@ impl Upscaler {
             };
             let new = slot.key != Some(key);
             if new {
-                slot.feature = Feature::create(api, &key.desc()).map(Arc::new);
-                slot.key = Some(key);
+                *slot = Slot {
+                    key: Some(key),
+                    feature: Feature::create(api, &key.desc()).map(Arc::new),
+                    ..Default::default()
+                };
             }
             let Some(feature) = slot.feature.as_ref() else {
                 continue;
             };
             list.hold(Box::new(feature.clone()));
             let mut sr = base(kind);
-            sr.reset |= u32::from(new);
+            sr.reset |= u32::from(new || slot.failures != 0);
+            list.note_gpu_work();
             let api = api.lock().unwrap_or_else(|e| e.into_inner());
             // SAFETY: on the upscaler's open list with its prepared states.
             // Both the title resources and any converted guides are retained.
-            let code = if let Some((g, (view, projection))) = guides.as_ref().filter(|_| kind == RR)
-            {
+            let code = if let Some((g, camera)) = guides.as_ref().filter(|_| kind == RR) {
+                let (view, projection) = camera.unwrap_or_default();
                 let [diffuse, specular, normals, distance] = g.textures();
                 let rr = Rr {
                     size: size_of::<Rr>() as u32,
@@ -282,10 +365,10 @@ impl Upscaler {
                     normals,
                     distance,
                     packed: 1,
-                    has_view: 1,
-                    view: *view,
-                    has_projection: 1,
-                    projection: *projection,
+                    has_view: u32::from(camera.is_some()),
+                    view,
+                    has_projection: u32::from(camera.is_some()),
+                    projection,
                     ..Default::default()
                 };
                 list.hold(Box::new(g.clone()));
@@ -293,19 +376,54 @@ impl Upscaler {
             } else {
                 unsafe { (api.sr)(api.ctx, feature.handle, cmd, &sr) }
             };
-            drop(api);
             if code == 0 {
+                slot.failures = 0;
+                if !slot.started {
+                    slot.started = true;
+                    tracing::info!(
+                        kind,
+                        camera = guides.as_ref().is_some_and(|(_, c)| c.is_some()),
+                        "ANR evaluation succeeded"
+                    );
+                }
                 return Some(kind);
             }
-            tracing::warn!(
-                code,
-                kind,
-                "ANR evaluation failed, disabling this configuration"
-            );
-            slot.feature = None;
+            let detail = api.error();
+            drop(api);
+            slot.failures += 1;
+            if slot.failures == 1 || slot.failures == MAX_FAILURES {
+                let formats = f.textures.map(|t| t.map(|r| desc(r).Format.0));
+                tracing::warn!(code, kind, %detail, ?formats, states=?f.states, exposure,
+                    consecutive = slot.failures, "ANR evaluation failed");
+            }
+            if slot.failures >= MAX_FAILURES {
+                slot.feature = None;
+            }
+            // Evaluation must be the last work on its list, even on failure.
+            // FSR will record the replacement on the following list.
+            return None;
         }
         None
     }
+}
+
+#[test]
+fn only_single_pixel_float_exposure_is_usable() {
+    let mut d = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+        DepthOrArraySize: 1,
+        Width: 1,
+        Height: 1,
+        Format: DXGI_FORMAT_R16_FLOAT,
+        ..Default::default()
+    };
+    d.SampleDesc.Count = 1;
+    assert!(exposure_format(&d));
+    d.Width = 2;
+    assert!(!exposure_format(&d));
+    d.Width = 1;
+    d.Format = DXGI_FORMAT_R8_UNORM;
+    assert!(!exposure_format(&d));
 }
 
 #[test]

@@ -8,6 +8,7 @@ pub const RR: u32 = 2;
 pub const FG: u32 = 3;
 
 pub type Version = unsafe extern "C" fn() -> u32;
+pub type LastError = unsafe extern "C" fn(usize) -> *const std::ffi::c_char;
 pub type Init = unsafe extern "C" fn(&InitDesc, &mut usize) -> i32;
 pub type Create = unsafe extern "C" fn(usize, &CreateDesc, &mut usize) -> i32;
 pub type Destroy = unsafe extern "C" fn(usize, usize) -> i32;
@@ -73,6 +74,11 @@ pub struct Texture {
 }
 
 impl Texture {
+    #[cfg(test)]
+    pub fn absent(self) -> bool {
+        self.kind == 0 && self.handle == 0
+    }
+
     pub fn new(texture: &ID3D12Resource, state: u32) -> Self {
         Self {
             kind: 1,

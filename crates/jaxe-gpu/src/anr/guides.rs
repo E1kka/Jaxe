@@ -1,5 +1,5 @@
-//! Take RR guides while the reflection resolve still owns the hit texture.
-//! Never reuse a previous frame's data or infer a guide from dimensions alone.
+//! Keep scene bindings by depth identity. Generate fresh guides on the
+//! upscaler's preparation list if there was no usable reflection resolve.
 use super::abi::Texture;
 use crate::{
     barriers,
@@ -15,7 +15,17 @@ struct Scene {
     depth: Weak<HostTexture>,
     colors: [Weak<HostTexture>; 3],
 }
-static SCENE: Mutex<Option<Scene>> = Mutex::new(None);
+static SCENES: Mutex<Vec<Scene>> = Mutex::new(Vec::new());
+const MAX_AGE: u64 = 12;
+
+fn scene_for(depth: &ID3D12Resource, frame: u64) -> Option<[Arc<HostTexture>; 3]> {
+    let scenes = SCENES.lock().unwrap_or_else(|e| e.into_inner());
+    let s = scenes.iter().rev().find(|s| {
+        s.frame.abs_diff(frame) <= MAX_AGE && s.depth.upgrade().is_some_and(|t| t.texture == *depth)
+    })?;
+    let [a, b, c] = s.colors.each_ref().map(Weak::upgrade);
+    Some([a?, b?, c?])
+}
 
 fn matches_scene(formats: [i32; 6]) -> bool {
     matches!(formats, [29, 28, 28, 28, 28 | 34, 28])
@@ -25,7 +35,17 @@ pub(crate) fn targets(views: &[crate::descriptor::RtvRecord], depth: usize) {
     let Ok(views): Result<&[_; 6], _> = views.try_into() else {
         return;
     };
-    let formats = std::array::from_fn(|i| views[i].desc().map_or(0, |v| v.Format.0));
+    let formats = std::array::from_fn(|i| {
+        views[i]
+            .desc()
+            .map(|d| d.Format.0)
+            .filter(|&f| f != 0)
+            .or_else(|| {
+                crate::resource::host_resource(views[i].resource)
+                    .map(|texture| unsafe { texture.GetDesc() }.Format.0)
+            })
+            .unwrap_or(0)
+    });
     if depth == 0 || !matches_scene(formats) {
         return;
     }
@@ -34,11 +54,20 @@ pub(crate) fn targets(views: &[crate::descriptor::RtvRecord], depth: usize) {
             .map(|t| Arc::downgrade(&t))
             .unwrap_or_default()
     };
-    *SCENE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Scene {
-        frame: crate::queue::presented(),
-        depth: weak(depth as crate::object::This),
+    let frame = crate::queue::presented();
+    let depth = weak(depth as crate::object::This);
+    let mut scenes = SCENES.lock().unwrap_or_else(|e| e.into_inner());
+    scenes.retain(|s| s.frame.abs_diff(frame) <= MAX_AGE && !s.depth.ptr_eq(&depth));
+    if scenes.len() == 32 {
+        scenes.remove(0);
+    }
+    scenes.push(Scene {
+        frame,
+        depth,
         colors: std::array::from_fn(|i| weak(views[i].resource)),
     });
+    static FOUND: std::sync::Once = std::sync::Once::new();
+    FOUND.call_once(|| tracing::info!(?formats, "ANR RR found scene surfaces"));
 }
 
 const SOURCE: &str = include_str!("guides.hlsl");
@@ -89,7 +118,7 @@ impl Guides {
         device: &ID3D12Device,
         list: &HostList,
         pass: &reflection::Pass,
-        input: [&ID3D12Resource; 4],
+        input: [Option<&ID3D12Resource>; 4],
     ) {
         let barriers = |before, after| self.output.each_ref().map(|r| transition(r, before, after));
         // SAFETY: validated single-slice input views. No list still uses the
@@ -99,7 +128,12 @@ impl Guides {
                 .GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
                 as usize;
             let mut handle = self.heap.GetCPUDescriptorHandleForHeapStart();
-            for (resource, format) in input.into_iter().zip(VIEWS) {
+            for (i, (resource, mut format)) in input.into_iter().zip(VIEWS).enumerate() {
+                if i == 3
+                    && let Some(t) = resource
+                {
+                    format = t.GetDesc().Format;
+                }
                 let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
                     Format: format,
                     ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
@@ -111,6 +145,8 @@ impl Guides {
                         },
                     },
                 };
+                // A typed null SRV reads zero. The shader supplies a far
+                // distance when no usable reflection hit was captured.
                 device.CreateShaderResourceView(resource, Some(&desc), handle);
                 handle.ptr += stride;
             }
@@ -124,6 +160,7 @@ impl Guides {
             cmd.SetComputeRootSignature(&pass.root);
             cmd.SetPipelineState(&pass.pso);
             cmd.SetComputeRootDescriptorTable(0, self.heap.GetGPUDescriptorHandleForHeapStart());
+            cmd.SetComputeRoot32BitConstant(1, u32::from(input[3].is_some()), 0);
             cmd.Dispatch(self.size[0].div_ceil(8), self.size[1].div_ceil(8), 1);
             cmd.ResourceBarrier(&barriers(WRITE, READ));
         }
@@ -137,27 +174,47 @@ struct Capture {
     depth: Weak<HostTexture>,
     guides: Arc<Guides>,
 }
-static READY: Mutex<Option<Capture>> = Mutex::new(None);
+static READY: Mutex<Vec<Capture>> = Mutex::new(Vec::new());
 
 pub(crate) fn submitted(id: u64) {
-    if let Some(c) = READY
+    for c in READY
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .as_mut()
+        .iter_mut()
         .filter(|c| c.list == id)
     {
         c.submitted = true;
     }
 }
 
-pub(crate) fn take(list: &HostList, depth: &ID3D12Resource, size: [u32; 2]) -> Option<Arc<Guides>> {
-    let c = READY.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-    (list.kind == crate::allocators::DIRECT
-        && c.frame == crate::queue::presented()
-        && (c.list == list.id() || c.submitted)
-        && c.guides.size == size
-        && c.depth.upgrade()?.texture == *depth)
-        .then_some(c.guides)
+pub(crate) fn prepare(
+    list: &HostList,
+    depth: &ID3D12Resource,
+    size: [u32; 2],
+) -> Option<Arc<Guides>> {
+    let frame = crate::queue::presented();
+    if list.kind != crate::allocators::DIRECT {
+        static OTHER: std::sync::Once = std::sync::Once::new();
+        OTHER.call_once(|| {
+            tracing::info!(
+                kind = list.kind,
+                "ANR RR needs a graphics list for scene reads"
+            )
+        });
+        return None;
+    }
+    {
+        let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+        ready.retain(|c| c.frame == frame);
+        if let Some(i) = ready.iter().rposition(|c| {
+            (c.list == list.id() || c.submitted)
+                && c.guides.size == size
+                && c.depth.upgrade().is_some_and(|t| t.texture == *depth)
+        }) {
+            return Some(ready.swap_remove(i).guides);
+        }
+    }
+    convert(list, scene_for(depth, frame)?, None, size)
 }
 
 pub(crate) fn capture(
@@ -180,34 +237,76 @@ pub(crate) fn capture(
     let depth = reflection::scene_depth(scene, used)?;
     let hit = reflection::table_texture(table, 16, false)?;
     let frame = crate::queue::presented();
-    let [diffuse, normal, specular] = {
-        let scene = SCENE.lock().unwrap_or_else(|e| e.into_inner());
-        let s = scene.as_ref()?;
-        if s.frame != frame || !Arc::ptr_eq(&depth, &s.depth.upgrade()?) {
-            return None;
-        }
-        s.colors.each_ref().map(Weak::upgrade)
-    };
-    let inputs = [diffuse?, normal?, specular?, hit];
+    let surfaces = scene_for(&depth.texture, frame)?;
     // SAFETY: retained host textures own the native resources.
     let d = unsafe { depth.texture.GetDesc() };
     let size = [u32::try_from(d.Width).ok()?, d.Height];
-    for (i, t) in inputs.iter().enumerate() {
+    let guides = convert(list, surfaces, Some(hit), size)?;
+    let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+    let depth = Arc::downgrade(&depth);
+    ready.retain(|c| c.frame == frame && !c.depth.ptr_eq(&depth));
+    ready.push(Capture {
+        frame,
+        list: list.id(),
+        submitted: false,
+        depth,
+        guides,
+    });
+    Some(())
+}
+
+fn convert(
+    list: &HostList,
+    surfaces: [Arc<HostTexture>; 3],
+    hit: Option<Arc<HostTexture>>,
+    size: [u32; 2],
+) -> Option<Arc<Guides>> {
+    let mut there = Vec::new();
+    let mut back = Vec::new();
+    for (i, t) in surfaces.iter().chain(hit.iter()).enumerate() {
+        // SAFETY: all host resources are retained through submission.
         let desc = unsafe { t.texture.GetDesc() };
         let layout = list.layout_of_now(t, 0)?;
+        let valid = if i == 3 {
+            matches!(
+                desc.Format,
+                DXGI_FORMAT_R16G16B16A16_FLOAT | DXGI_FORMAT_R16_FLOAT | DXGI_FORMAT_R32_FLOAT
+            ) && desc.Width <= u64::from(size[0])
+                && desc.Height <= size[1]
+        } else {
+            (desc.Format == VIEWS[i] || desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS)
+                && desc.Width == u64::from(size[0])
+                && desc.Height == size[1]
+        };
         if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
-            || desc.Width != d.Width
-            || desc.Height != d.Height
+            || !valid
             || desc.DepthOrArraySize != 1
             || desc.SampleDesc.Count != 1
             || desc
                 .Flags
                 .contains(D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)
-            || !(desc.Format == VIEWS[i] || (i < 3 && desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS))
-            || layout == barriers::LAYOUT_COMMON
-            || !barriers::holds(layout, barriers::ACCESS_SHADER_RESOURCE)
+            || layout == barriers::LAYOUT_UNDEFINED
+            || surfaces.iter().take(i).any(|s| s.texture == t.texture)
         {
+            static WARN: std::sync::Once = std::sync::Once::new();
+            WARN.call_once(|| {
+                tracing::info!(
+                    slot = i,
+                    format = desc.Format.0,
+                    width = desc.Width,
+                    height = desc.Height,
+                    ?size,
+                    layout,
+                    "ANR RR rejected surface"
+                )
+            });
             return None;
+        }
+        if !barriers::holds(layout, barriers::ACCESS_SHADER_RESOURCE) {
+            let [to, from] =
+                barriers::around(&t.texture, [0; 6], layout, barriers::ACCESS_SHADER_RESOURCE);
+            there.push(to);
+            back.push(from);
         }
     }
     let device = &crate::host::host()?.device;
@@ -223,10 +322,13 @@ pub(crate) fn capture(
     let guides = {
         let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
         pool.retain(|g| g.size == size || Arc::strong_count(g) > 1);
-        if let Some(g) = pool.iter().find(|g| Arc::strong_count(g) == 1) {
+        if let Some(g) = pool
+            .iter()
+            .find(|g| g.size == size && Arc::strong_count(g) == 1)
+        {
             g.clone()
         } else {
-            if pool.len() >= 3 {
+            if pool.len() >= 5 {
                 return None;
             }
             let new = Arc::new(Guides::new(device, size).ok()?);
@@ -234,16 +336,18 @@ pub(crate) fn capture(
             new
         }
     };
-    guides.record(device, list, pass, inputs.each_ref().map(|t| &t.texture));
-    list.hold(Box::new((inputs, guides.clone())));
-    *READY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Capture {
-        frame,
-        list: list.id(),
-        submitted: false,
-        depth: Arc::downgrade(&depth),
-        guides,
-    });
-    Some(())
+    let [a, b, c] = surfaces.each_ref().map(|s| Some(&s.texture));
+    list.note_gpu_work();
+    barriers::record_textures(&list.list, &there);
+    guides.record(
+        device,
+        list,
+        pass,
+        [a, b, c, hit.as_ref().map(|t| &t.texture)],
+    );
+    barriers::record_textures(&list.list, &back);
+    list.hold(Box::new((surfaces, hit, guides.clone())));
+    Some(guides)
 }
 
 #[test]
@@ -279,7 +383,7 @@ fn guide_pass_records_and_executes_on_device() {
     let pass = reflection::build(device, SOURCE).unwrap();
     let guides = Guides::new(device, size).unwrap();
     let list = host.new_list().unwrap();
-    guides.record(device, &list, &pass, inputs.each_ref());
+    guides.record(device, &list, &pass, inputs.each_ref().map(Some));
     list.close();
     host.execute(&[&list]);
     assert_eq!(host.log_messages(), None);
