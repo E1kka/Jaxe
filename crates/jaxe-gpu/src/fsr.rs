@@ -950,8 +950,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             }
             let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
             list.note_gpu_work();
-            let (native, switched) = if let Some((pass, after)) = parts {
-                runtime.anr.lock().unwrap_or_else(|e| e.into_inner()).record(list, pass, after, crate::anr::Frame {
+            let (native, switched) = if anr {
+                runtime.anr.lock().unwrap_or_else(|e| e.into_inner()).record(list, parts, crate::anr::Frame {
                     textures: host, states: plan.states.map(legacy_state),
                     render: d.render, output: d.upscale, flags: ctx_flags,
                     planes: d.planes, fov: d.fov, jitter: d.jitter, scale: d.vectors_scale,

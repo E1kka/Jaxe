@@ -15,12 +15,29 @@ use windows::{
     core::Interface,
 };
 
-static ACTIVE: AtomicU32 = AtomicU32::new(0);
-pub(crate) fn active() -> Option<&'static str> {
-    match ACTIVE.load(Relaxed) {
-        SR => Some("ANR SR"),
-        RR => Some("ANR RR"),
-        _ => None,
+// The FSR context exists before the first dispatch. Zero means we actually
+// fell back to FSR, so distinguish it from a pending ANR request.
+const PENDING: u32 = u32::MAX;
+static ACTIVE: AtomicU32 = AtomicU32::new(PENDING);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Inactive,
+    Starting(&'static str),
+    Active(&'static str),
+}
+
+pub(crate) fn status() -> Status {
+    status_for(requested(), ACTIVE.load(Relaxed))
+}
+
+fn status_for(request: u32, active: u32) -> Status {
+    match (request, active) {
+        (SR, PENDING) => Status::Starting("ANR SR"),
+        (RR, PENDING) => Status::Starting("ANR RR"),
+        (_, SR) => Status::Active("ANR SR"),
+        (_, RR) => Status::Active("ANR RR"),
+        _ => Status::Inactive,
     }
 }
 
@@ -211,12 +228,14 @@ impl Upscaler {
     pub(crate) fn record(
         &mut self,
         before: &HostList,
-        pass: &HostList,
-        after: &HostList,
+        parts: Option<(&HostList, &HostList)>,
         frame: Frame,
     ) -> (bool, bool) {
         let previous = self.last;
-        self.last = self.evaluate(before, pass, after, frame).unwrap_or(0);
+        // No SDK or no separate lists also routes this frame through FSR.
+        self.last = parts
+            .and_then(|(pass, after)| self.evaluate(before, pass, after, frame))
+            .unwrap_or(0);
         ACTIVE.store(self.last, Relaxed);
         (self.last != 0, previous != self.last)
     }
@@ -424,6 +443,17 @@ fn only_single_pixel_float_exposure_is_usable() {
     d.Width = 1;
     d.Format = DXGI_FORMAT_R8_UNORM;
     assert!(!exposure_format(&d));
+}
+
+#[test]
+fn pending_request_yields_to_the_actual_provider_including_fallback() {
+    assert_eq!(status_for(0, PENDING), Status::Inactive);
+    assert_eq!(status_for(SR, PENDING), Status::Starting("ANR SR"));
+    assert_eq!(status_for(RR, PENDING), Status::Starting("ANR RR"));
+    assert_eq!(status_for(RR, SR), Status::Active("ANR SR"));
+    assert_eq!(status_for(RR, RR), Status::Active("ANR RR"));
+    assert_eq!(status_for(SR, 0), Status::Inactive);
+    assert_eq!(status_for(RR, 0), Status::Inactive);
 }
 
 #[test]
