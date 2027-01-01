@@ -9039,7 +9039,17 @@ fn relay_worker() {
                     host.fences[queue]
                         .SetEventOnCompletion(target, event)
                         .map(|()| {
+                            let registered = crate::queue_trace::begin();
                             wait_card(event, "the relay");
+                            if let Some(registered) = registered {
+                                let (arm, wait) = if queue == crate::queues::GRAPHICS {
+                                    ("graphics_register", "graphics_wait")
+                                } else {
+                                    ("compute_register", "compute_wait")
+                                };
+                                crate::queue_trace::span(arm, waiting, registered, target);
+                                crate::queue_trace::elapsed(wait, registered, target);
+                            }
                         })
                 };
                 if waited.is_err() {

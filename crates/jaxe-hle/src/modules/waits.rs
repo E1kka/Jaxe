@@ -41,10 +41,14 @@ extern "system" fn sleep_from(ms: u32, caller: usize) {
     if ms <= 2 {
         pacer();
     }
+    let started = jaxe_gpu::queue_trace::title_wait();
     // SAFETY: plain wait.
     jaxe_gpu::framewaits::title_sleep(place, ms, || unsafe {
         windows_sys::Win32::System::Threading::Sleep(ms)
     });
+    if let Some(start) = started {
+        jaxe_gpu::queue_trace::waited(start, true);
+    }
 }
 
 /// Test switch `JAXE_SLEEP_CAP=0x25a595c:0,0x1e951bb:1`: the most milliseconds
@@ -306,7 +310,8 @@ mod handoff {
 
 /// Title `WaitForSingleObject` with opt-in spin polling before blocking.
 extern "system" fn WaitForSingleObject(handle: HANDLE, timeout_ms: u32) -> u32 {
-    wait_with_spin(timeout_ms, wait_spin_us(), |timeout| {
+    let start = jaxe_gpu::queue_trace::title_wait();
+    let result = wait_with_spin(timeout_ms, wait_spin_us(), |timeout| {
         // SAFETY: forwards the title's handle and timeout to the host API.
         let call = || unsafe { host_wait_for_single_object(handle, timeout) };
         #[cfg(feature = "diagnostics")]
@@ -314,12 +319,24 @@ extern "system" fn WaitForSingleObject(handle: HANDLE, timeout_ms: u32) -> u32 {
             return handoff::wait(handle, call);
         }
         call()
-    })
+    });
+    record_title_wait(start, result)
+}
+
+fn record_title_wait(start: Option<Instant>, result: u32) -> u32 {
+    // On failure the calling thread must still see the host's last error.
+    if result != windows_sys::Win32::Foundation::WAIT_FAILED
+        && let Some(start) = start
+    {
+        jaxe_gpu::queue_trace::waited(start, false);
+    }
+    result
 }
 
 /// Title `WaitForSingleObjectEx`; alertable waits are never spin-polled.
 extern "system" fn WaitForSingleObjectEx(handle: HANDLE, timeout_ms: u32, alertable: i32) -> u32 {
-    wait_ex_with_spin(
+    let start = jaxe_gpu::queue_trace::title_wait();
+    let result = wait_ex_with_spin(
         timeout_ms,
         wait_spin_us(),
         alertable,
@@ -332,7 +349,8 @@ extern "system" fn WaitForSingleObjectEx(handle: HANDLE, timeout_ms: u32, alerta
             }
             call()
         },
-    )
+    );
+    record_title_wait(start, result)
 }
 
 thread_local! {
