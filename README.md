@@ -713,7 +713,7 @@ and publish both with their checksums. Players only need the playable ZIP. DX12 
 
 Check the final ZIP against its tag, for example
 `python -B tools/check_release_zip.py jaxe-v2026.12.24.2.zip --tag v2026.12.24.2`.
-Use the same check for NVIDIA 4 GB prereleases with `--tag nvidia-v<version>`.
+When checking an older package, use its original filename and tag.
 The check compares the tag, ZIP name and extracted `version.txt`, then verifies the
 launcher, engine, D3D12 runtime and shader layout. Run it on Linux too to catch
 packaging differences between platforms.
@@ -726,6 +726,12 @@ Leave the repository README and engineering guides out of the playable ZIP. Keep
 [CPU and storage](docs/cpu.md) · [RDNA 4 rendering](docs/rdna4-rendering.md) · [Findings from Linux](docs/linux-findings.md) · [Replacement shaders](shaders/replace/README.md) · [GPU captures](tools/gpu-capture.md) · [Launcher executable](tools/launcher-exe/README.md)
 
 </details>
+
+## Release naming
+
+Jaxe ships the same build across GPU vendors. **Never add AMD, NVIDIA or any other GPU vendor to release titles, tags, build labels, package filenames or announcement headlines.** This includes suffixes such as `(AMD)` and `[NVIDIA]`, even for prereleases and hotfixes.
+
+For stable Windows releases, use the tag `vYYYY.MM.DD.N`, the GitHub title `jaxe {tag}` and the archive `jaxe-{tag}.zip`. Keep the leading `v` in the tag. Platform labels such as `(Linux)` are fine. Mention affected hardware in the release notes when describing a fix or compatibility limit.
 
 ## Reviewing pull requests
 
